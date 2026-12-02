@@ -56,13 +56,13 @@ enum NoteFormatting {
 
         let segments = contentSegments(of: selection, in: ns)
         guard !segments.isEmpty else { return nil }
-        let wrapping = segments.map { wrapping(of: $0, in: ns, command) }
-        let unwrapping = wrapping.allSatisfy { $0 != nil }
+        let wrapped = segments.map { wrapping(of: $0, in: ns, command) }
+        let unwrapping = wrapped.allSatisfy { $0 != nil }
 
         // Each segment's own replacement: the range it rewrites, the new text,
         // and where its content sits inside that text.
         struct Piece { var range: NSRange; var text: String; var content: NSRange }
-        let pieces: [Piece] = zip(segments, wrapping).map { segment, found in
+        let pieces: [Piece] = zip(segments, wrapped).map { segment, found in
             guard let found else {
                 return Piece(range: segment, text: marker + ns.substring(with: segment) + marker,
                              content: NSRange(location: m, length: segment.length))
