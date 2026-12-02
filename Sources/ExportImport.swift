@@ -63,7 +63,7 @@ enum Transfer {
         NSApp.activate()
         switch format {
         case .markdown:  exportPerFile(notes, ext: "md",  render: markdownBody)
-        case .plainText: exportPerFile(notes, ext: "txt", render: { NoteFormatting.plainText($0.body) })
+        case .plainText: exportPerFile(notes, ext: "txt", render: { $0.body })
         case .singleFile: exportSingle(notes)
         case .stickies:  exportArchive(notes)
         }
@@ -116,7 +116,7 @@ enum Transfer {
             ## \(n.displayTitle)
             <!-- \(metadata) -->
 
-            \(NoteFormatting.markdown(Tasks.toMarkdown(n.body)))
+            \(Tasks.toMarkdown(n.body))
             """
         }.joined(separator: "\n\n---\n\n")
 
@@ -161,7 +161,7 @@ enum Transfer {
     }
 
     private static func markdownBody(_ n: Note) -> String {
-        let source = NoteFormatting.markdown(Tasks.toMarkdown(n.body))
+        let source = Tasks.toMarkdown(n.body)
         let lines = source.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         let first = lines.first?.trimmingCharacters(in: .whitespaces) ?? ""
         // Promote a bare first line to an H1 so the file reads as a document.

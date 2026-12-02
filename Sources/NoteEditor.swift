@@ -132,56 +132,31 @@ final class HidingLayoutManager: NSLayoutManager {
 /// Text view that treats a leading ☐ / ☑ as a real checkbox: clicking the box
 /// toggles it, Return carries the list on, and finished lines get struck through.
 final class TaskTextView: NSTextView {
-    private var changingFormatting = false
-
+    /// ⌘B, ⌘I, ⇧⌘X and the formatting bar. One replacement of only the lines
+    /// touched, through the normal edit path, so autosave sees it and a single
+    /// undo reverses it.
     func applyFormatting(_ command: NoteFormatting.Command) {
         guard isEditable, !hasMarkedText(), let storage = textStorage,
-              let edit = NoteFormatting.edit(string, selection: selectedRange(), command: command) else { return }
+              let edit = NoteFormatting.toggle(command, in: string, selection: selectedRange()),
+              shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
         let viewport = EditorViewport(self)
         defer { viewport?.restore(in: self) }
-        applySourceEdit(edit, storage: storage)
+        storage.replaceCharacters(in: edit.range, with: edit.replacement)
+        didChangeText()
+        setSelectedRange(edit.selection)
         undoManager?.setActionName(L10n.text("format.undo"))
         window?.makeFirstResponder(self)
     }
 
-    private func applySourceEdit(_ edit: NoteFormatting.Edit, storage: NSTextStorage) {
-        changingFormatting = true
-        defer { changingFormatting = false }
-        let range = NSRange(location: 0, length: storage.length)
-        guard super.shouldChangeText(in: range, replacementString: edit.text) else { return }
-        storage.replaceCharacters(in: range, with: edit.text)
-        didChangeText()
-        setSelectedRange(edit.selection)
-    }
-
     @objc func notyToggleBold(_ sender: Any?) { applyFormatting(.bold) }
     @objc func notyToggleItalic(_ sender: Any?) { applyFormatting(.italic) }
-    @objc func notyToggleUnderline(_ sender: Any?) { applyFormatting(.underline) }
     @objc func notyToggleStrike(_ sender: Any?) { applyFormatting(.strike) }
-    @objc func notyClearFormatting(_ sender: Any?) { applyFormatting(.clear) }
-
-    /// Arrow keys and clicks must never leave the insertion point inside a
-    /// hidden formatting tag. Image tokens retain their separate object logic.
-    func selectionOutsideFormattingMarkers(_ proposed: NSRange, from previous: NSRange) -> NSRange {
-        guard proposed.length == 0, let storage = textStorage,
-              proposed.location < storage.length else { return proposed }
-        var marker = NSRange()
-        guard storage.attribute(.notyFormattingMarker, at: proposed.location, effectiveRange: &marker) != nil,
-              proposed.location > marker.location else { return proposed }
-        return NSRange(location: proposed.location < previous.location ? marker.location : NSMaxRange(marker), length: 0)
-    }
 
     override func shouldChangeText(in affectedCharRange: NSRange,
                                    replacementString: String?) -> Bool {
         // Programmatic checkbox/image edits use this entry point directly;
         // AppKit does not consistently gate them on the editor's read-only state.
         guard isEditable else { return false }
-        if !changingFormatting, !hasMarkedText(), undoManager?.isUndoing != true,
-           undoManager?.isRedoing != true, let replacementString, let storage = textStorage,
-           let edit = NoteFormatting.replacing(string, range: affectedCharRange, with: replacementString) {
-            applySourceEdit(edit, storage: storage)
-            return false
-        }
         return super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
     }
 
@@ -191,14 +166,6 @@ final class TaskTextView: NSTextView {
     var imageOverlays: NoteImageOverlayManager?
 
     override func deleteBackward(_ sender: Any?) {
-        if selectedRange().length == 0, selectedRange().location > 0, let storage = textStorage {
-            var marker = NSRange()
-            let caret = selectedRange().location
-            if storage.attribute(.notyFormattingMarker, at: caret - 1, effectiveRange: &marker) != nil {
-                setSelectedRange(NSRange(location: marker.location, length: 0))
-                if marker.location == 0 { return }
-            }
-        }
         // A range selection means the user deliberately selected content —
         // delete it straight away; the image-object path is for carets only.
         if selectedRange().length == 0, let token = hiddenImageTokenAtDeletionPoint() {
@@ -551,14 +518,6 @@ final class TaskTextView: NSTextView {
     /// character the user cannot see.
     override func deleteForward(_ sender: Any?) {
         if selectedRange().length == 0, let storage = textStorage,
-           selectedRange().location < storage.length {
-            var marker = NSRange()
-            if storage.attribute(.notyFormattingMarker, at: selectedRange().location, effectiveRange: &marker) != nil {
-                setSelectedRange(NSRange(location: NSMaxRange(marker), length: 0))
-                if NSMaxRange(marker) == storage.length { return }
-            }
-        }
-        if selectedRange().length == 0, let storage = textStorage,
            let token = ImageStore.tokens(in: storage.string)
                .first(where: { $0.range.location == selectedRange().location }),
            storage.attribute(.notyHidden, at: token.range.location,
@@ -795,22 +754,14 @@ final class TaskTextView: NSTextView {
     /// whenever the clipboard can provide an image.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         if [#selector(notyToggleBold(_:)), #selector(notyToggleItalic(_:)),
-            #selector(notyToggleUnderline(_:)), #selector(notyToggleStrike(_:)),
-            #selector(notyClearFormatting(_:))].contains(item.action) {
-            return isEditable && !string.isEmpty && !hasMarkedText()
+            #selector(notyToggleStrike(_:))].contains(item.action) {
+            return isEditable && !hasMarkedText()
         }
         if (item.action == #selector(paste(_:)) || item.action == #selector(pasteAsPlainText(_:))),
            ImagePasteboard.canProvideImage(.general) {
             return true
         }
         return super.validateUserInterfaceItem(item)
-    }
-
-    override func copy(_ sender: Any?) {
-        guard string.contains(NoteFormatting.marker) else { super.copy(sender); return }
-        guard selectedRange().length > 0 else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(NoteFormatting.selectedText(string, range: selectedRange()), forType: .string)
     }
 
     /// An image on the pasteboard becomes a token on its own line; everything
@@ -1090,14 +1041,6 @@ struct NoteTextView: NSViewRepresentable {
             applyIncremental([previous, line], to: tv, invalidateCursors: false)
         }
 
-        func textView(_ textView: NSTextView, willChangeSelectionFromCharacterRange oldSelectedCharRange: NSRange,
-                      toCharacterRange newSelectedCharRange: NSRange) -> NSRange {
-            guard !isApplyingStyles, !textView.hasMarkedText(), let tv = textView as? TaskTextView else {
-                return newSelectedCharRange
-            }
-            return tv.selectionOutsideFormattingMarkers(newSelectedCharRange, from: oldSelectedCharRange)
-        }
-
         func textDidChange(_ notification: Notification) {
             guard !isApplyingStyles,
                   let tv = notification.object as? NSTextView else { return }
@@ -1328,7 +1271,6 @@ struct NoteEditorView: View {
         VStack(spacing: 0) {
             header
             if deck.findQuery != nil { findBar }
-            NoteFormattingBar(bridge: deck.bridge, foreground: pal.ink.opacity(0.8))
             NoteTextView(text: textBinding, ink: NSColor(pal.ink),
                          bridge: deck.bridge, autofocus: true,
                          fontSize: deck.fontSize,

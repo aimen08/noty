@@ -4,7 +4,7 @@ import Carbon.HIToolbox
 enum GlobalSearchTests {
     static func run(check: (Bool, String) -> Void) {
         let recent = Note(id: "recent", title: "周会安排", body: "会议时间是周五", modified: Date(timeIntervalSince1970: 30))
-        let archived = Note(id: "archive", title: "产品计划", body: "<span data-noty-style=\"b,z24\">搜索中文🙂</span>",
+        let archived = Note(id: "archive", title: "产品计划", body: "**搜索中文🙂**",
                             modified: Date(timeIntervalSince1970: 20), archived: true, project: "Noty", tags: ["设计"])
         let trashed = Note(id: "trash", body: "搜索中文🙂", deletedAt: Date())
         let notes = [archived, trashed, recent]
@@ -22,8 +22,8 @@ enum GlobalSearchTests {
         check(model.selected?.id == recent.id, "global search must match note titles")
         model.update(query: "  noty  设计 中文🙂  ", notes: notes)
         check(model.notes.map(\.id) == [archived.id], "global search must AND words across project, tags and styled body, including Chinese and emoji")
-        model.update(query: "data-noty-style", notes: notes)
-        check(model.notes.isEmpty && model.selected == nil, "internal style markers must not become search results")
+        model.update(query: "nothing matches this", notes: notes)
+        check(model.notes.isEmpty && model.selected == nil, "an unmatched query must have no results or selection")
         model.move(1)
         check(model.selected == nil, "navigation with no matches must be safe")
         model.update(query: "  \n ", notes: notes)
@@ -41,10 +41,10 @@ enum GlobalSearchTests {
         check(model.selected == nil, "a new unmatched query must clear the previous selection")
 
         let long = Note(body: String(repeating: "很长的内容 ", count: 100)
-                        + "<span data-noty-style=\"b\">关键字🙂</span> 后续内容 ![image](noty-img://abc)")
+                        + "**关键字🙂** 后续内容 ![image](noty-img://abc)")
         let preview = GlobalSearchResults.snippet(for: long, query: "关键字")
         check(preview.contains("关键字🙂") && preview.hasPrefix("…"), "long result previews must include the matching passage")
-        check(!preview.contains("<span") && !preview.contains("noty-img"), "result previews must hide internal formatting and image syntax")
+        check(!preview.contains("noty-img"), "result previews must hide image syntax")
         check(GlobalSearchResults.snippet(for: Note(), query: "").isEmpty, "empty bodies must have a safe empty preview")
         testHotKeyDispatch(check: check)
     }

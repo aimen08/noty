@@ -386,7 +386,6 @@ private struct FloatingNoteView: View {
             let pal = note.palette
             VStack(spacing: 0) {
                 header(note, pal)
-                NoteFormattingBar(bridge: bridge, foreground: pal.ink.opacity(0.8))
                 NoteTextView(text: textBinding, ink: NSColor(pal.ink),
                              bridge: bridge, autofocus: false,
                              fontSize: Settings.noteFontSize,

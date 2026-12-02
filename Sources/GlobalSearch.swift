@@ -21,9 +21,9 @@ struct GlobalSearchResults {
     }
 
     /// Show context around a body match, including matches far down a long note.
-    /// Neither persisted formatting wrappers nor image URLs belong in results.
+    /// Image URLs do not belong in results.
     static func snippet(for note: Note, query: String) -> String {
-        let text = Note.strippingImageTokens(NoteFormatting.plainText(note.body))
+        let text = Note.strippingImageTokens(note.body)
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let match = query.split(whereSeparator: \.isWhitespace).compactMap {
             text.range(of: String($0), options: [.caseInsensitive, .diacriticInsensitive])?.lowerBound

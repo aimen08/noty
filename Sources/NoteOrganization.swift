@@ -58,7 +58,7 @@ struct NoteQuery {
             if let project, n.project != project { return false }
             if let tag, !n.tags.contains(where: { $0.localizedCaseInsensitiveCompare(tag) == .orderedSame }) { return false }
             if let color, n.color != color { return false }
-            let searchable = ([n.displayTitle, NoteFormatting.plainText(n.body), n.project] + n.tags).joined(separator: "\n")
+            let searchable = ([n.displayTitle, n.body, n.project] + n.tags).joined(separator: "\n")
             return words.allSatisfy { searchable.localizedCaseInsensitiveContains($0) }
         }.sorted { a, b in
             switch sort {

@@ -396,7 +396,7 @@ struct Note: Identifiable, Hashable {
     /// Image tokens are stripped out, so a note that opens with a picture is
     /// named by its first words rather than by `![image](noty-img://…)`.
     static func derivedTitle(from body: String) -> String {
-        for raw in NoteFormatting.plainText(body).split(whereSeparator: \.isNewline) {
+        for raw in body.split(whereSeparator: \.isNewline) {
             var clean = strippingImageTokens(String(raw))
                 .trimmingCharacters(in: .whitespaces)
                 .replacingOccurrences(of: "^#{1,6}\\s*", with: "", options: .regularExpression)
@@ -441,7 +441,7 @@ struct Note: Identifiable, Hashable {
     /// Completed / total, or nil when the note holds no tasks.
     var taskProgress: (done: Int, total: Int)? {
         var done = 0, total = 0
-        for line in NoteFormatting.plainText(body).split(whereSeparator: \.isNewline) {
+        for line in body.split(whereSeparator: \.isNewline) {
             switch Tasks.marker(of: line) {
             case Tasks.done: done += 1; total += 1
             case Tasks.open: total += 1
@@ -456,9 +456,8 @@ struct Note: Identifiable, Hashable {
     /// part of the content and included in the preview; otherwise the first line
     /// is skipped because it already serves as the title. Image tokens are
     /// stripped first, so the skipped/taken lines line up with `derivedTitle`.
-    /// Decode formatting before splitting: older style spans can cross lines.
     var previewLines: [String] {
-        let lines = NoteFormatting.plainText(body).split(whereSeparator: \.isNewline).map(String.init)
+        let lines = body.split(whereSeparator: \.isNewline).map(String.init)
             .map(Self.strippingImageTokens)
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
         return hasCustomTitle ? lines : Array(lines.dropFirst())
