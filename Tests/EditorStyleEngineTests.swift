@@ -34,6 +34,9 @@ struct EditorStyleEngineTests {
         testCustomNoteTitleBehavior()
         testOrderedListIndentation()
         PersistenceTests.run { check($0, $1) }
+        OrganizationTests.run { check($0, $1) }
+        FormattingTests.run { check($0, $1) }
+        GlobalSearchTests.run { check($0, $1) }
 
         guard failures == 0 else {
             fputs("EditorStyleEngineTests: \(failures) failure(s)\n", stderr)
