@@ -7,7 +7,21 @@ import Darwin
 // MARK: - Paths
 
 enum Paths {
+    /// `NOTY_DATA_DIR`, when set to something: an isolated data directory for
+    /// development and regression tests. Notes, preferences and the sync folder
+    /// all follow it — an empty value counts as unset everywhere, never as
+    /// "isolate some of it".
+    static let isolatedDataDir: String? = {
+        guard let path = ProcessInfo.processInfo.environment["NOTY_DATA_DIR"], !path.isEmpty else { return nil }
+        return path
+    }()
+
     static let support: URL = {
+        if let path = isolatedDataDir {
+            let url = URL(fileURLWithPath: path, isDirectory: true)
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return url
+        }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Noty", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
@@ -360,6 +374,17 @@ struct Note: Identifiable, Hashable {
     var pinned: Bool = false
     var textDirection: NoteTextDirection = .automatic
     var order: Double = 0
+    var project: String = ""
+    var tags: [String] = []
+    var deletedAt: Date?
+
+    var isTrashed: Bool { deletedAt != nil }
+
+    static func normalizedTags(_ tags: [String]) -> [String] {
+        var seen = Set<String>()
+        return tags.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    }
 
     var palette: NoteColor { NoteColor.at(color) }
 
@@ -426,18 +451,21 @@ struct Note: Identifiable, Hashable {
         return total > 0 ? (done, total) : nil
     }
 
-    /// Collapsed snippet used as list subtitle.
+    /// Visible body lines shared by the list subtitle and the tab-hover card.
     /// If the note has an independent custom title, the first line of the body is
     /// part of the content and included in the preview; otherwise the first line
     /// is skipped because it already serves as the title. Image tokens are
     /// stripped first, so the skipped/taken lines line up with `derivedTitle`.
-    var preview: String {
+    var previewLines: [String] {
         let lines = body.split(whereSeparator: \.isNewline).map(String.init)
             .map(Self.strippingImageTokens)
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        let rest = (hasCustomTitle ? lines : Array(lines.dropFirst()))
-            .joined(separator: " ")
-            .trimmingCharacters(in: .whitespaces)
+        return hasCustomTitle ? lines : Array(lines.dropFirst())
+    }
+
+    /// Collapsed snippet used as list subtitle.
+    var preview: String {
+        let rest = previewLines.joined(separator: " ").trimmingCharacters(in: .whitespaces)
         return rest.count > 120 ? String(rest.prefix(120)) + "…" : rest
     }
 }

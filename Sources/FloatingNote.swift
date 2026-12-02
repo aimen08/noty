@@ -1,19 +1,29 @@
 import AppKit
 import SwiftUI
+import Combine
 
-/// A note pulled off the deck and left wherever it was dropped. It keeps the
-/// deck's manners: idle too long and it tucks itself back to the screen edge —
-/// unless it is pinned, in which case it stays put like any good sticky.
-/// One at a time, matching the deck's one-open-note model; pulling a second
-/// note out tucks the first.
+final class NoteWindowState: ObservableObject {
+    @Published var maximized = false
+    @Published var fullScreen = false
+    @Published var transitioning = false
+}
+
+/// One independently movable note. Several can float at once; each keeps its
+/// own editor and restore geometry. Unpinned, a note left alone slides back to
+/// the deck; pinned, maximized or in full screen, it stays until closed.
 final class FloatingNote: NSObject, NSWindowDelegate {
-    static let shared = FloatingNote()
+    var onClose: (() -> Void)?
 
     private(set) var noteID: String?
-    private var panel: NSPanel?
+    private var panel: FloatingPanel?
+    let windowState = NoteWindowState()
+    private var restoreFrame: NSRect?
+    private var closeAfterTransition = false
+    private var storeObserver: AnyCancellable?
+    private var keyMonitor: Any?
     private var idleTimer: Timer?
     private var lastActivity = Date()
-    private var keyMonitor: Any?
+    private var transitionAttempt = 0
 
     var isShowing: Bool { noteID != nil }
 
@@ -22,28 +32,40 @@ final class FloatingNote: NSObject, NSWindowDelegate {
     /// Called mid-drag, the moment the note crosses the detach threshold. The
     /// panel appears under the pointer and `dragTo` steers it until mouse-up.
     func present(id: String, under pointer: NSPoint, grabOffset: NSPoint) {
-        if noteID != nil { tuck(animated: false) }
+        guard noteID == nil else { focus(); return }
 
         let size = Settings.floatingNoteSize
-        // .resizable on a borderless window is what turns every edge and
-        // corner into a native live-resize band, system cursors included —
-        // no hand-rolled drag handles, and no relayout jank from driving the
-        // frame ourselves.
+        // Titled, because native full screen needs a titled window — but with
+        // the title bar hidden and see-through, so the note still reads as
+        // paper. Its own header carries close, pin, maximize and full screen.
         let p = FloatingPanel(contentRect: NSRect(origin: .zero, size: size),
-                              styleMask: [.borderless, .nonactivatingPanel, .resizable],
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable,
+                                          .fullSizeContentView],
                               backing: .buffered, defer: false)
+        p.noteController = self
+        p.tabbingMode = .disallowed
+        p.titleVisibility = .hidden
+        p.titlebarAppearsTransparent = true
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            p.standardWindowButton(button)?.isHidden = true
+        }
         p.minSize = NSSize(width: 280, height: 220)
         p.isOpaque = false
         p.backgroundColor = .clear
         p.hasShadow = true
-        p.level = .floating
-        p.collectionBehavior = Settings.confineToSpace
-            ? [.fullScreenAuxiliary] : [.canJoinAllSpaces, .fullScreenAuxiliary]
+        p.title = NoteStore.shared.note(id: id)?.displayTitle ?? "Noty"
+        // Above the deck's own panel for the whole pull, so the note cannot
+        // slide underneath it mid-drag.
+        p.level = NSWindow.Level(rawValue: topLevel.rawValue + 1)
+        p.collectionBehavior = normalCollectionBehavior
         p.isReleasedWhenClosed = false
         p.delegate = self
         p.contentView = NSHostingView(rootView: FloatingNoteView(
             noteID: id,
+            windowState: windowState,
             onActivity: { [weak self] in self?.lastActivity = Date() },
+            onMaximize: { [weak self] in self?.toggleMaximize() },
+            onFullScreen: { [weak self] in self?.toggleFullScreen() },
             onClose: { [weak self] in self?.tuck() }))
         p.contentView?.layoutSubtreeIfNeeded()
 
@@ -52,17 +74,127 @@ final class FloatingNote: NSObject, NSWindowDelegate {
         self.grabOffset = grabOffset
         dragTo(pointer)
         p.orderFrontRegardless()
-        startIdleWatch()
+        startWatching()
     }
 
     // MARK: Resizing
 
-    /// Live resize counts as activity — a note must never tuck away mid-grab.
-    func windowDidResize(_ notification: Notification) { lastActivity = Date() }
-
     func windowDidEndLiveResize(_ notification: Notification) {
-        guard let panel else { return }
-        Settings.floatingNoteSize = panel.frame.size
+        lastActivity = Date()
+        guard let panel, !windowState.fullScreen, !windowState.transitioning else { return }
+        restoreFrame = nil
+        windowState.maximized = false
+        Settings.floatingNoteSize = panel.contentRect(forFrameRect: panel.frame).size
+    }
+
+    /// Outside full screen a note may sit over other apps' full-screen Spaces,
+    /// the way it always has. `toggleFullScreen` swaps in `.fullScreenPrimary`
+    /// only for the transition into a Space of its own.
+    private var normalCollectionBehavior: NSWindow.CollectionBehavior {
+        Settings.confineToSpace ? [.fullScreenAuxiliary] : [.canJoinAllSpaces, .fullScreenAuxiliary]
+    }
+
+    func toggleMaximize() {
+        guard let panel, !windowState.fullScreen, !windowState.transitioning,
+              let screen = panel.screen ?? NSScreen.main else { return }
+        if let restoreFrame {
+            // Keep a restored note reachable if a display was disconnected.
+            var frame = restoreFrame
+            let visible = screen.visibleFrame
+            frame.size.width = min(frame.width, visible.width)
+            frame.size.height = min(frame.height, visible.height)
+            frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
+            frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
+            panel.setFrame(frame, display: true)
+            self.restoreFrame = nil
+            windowState.maximized = false
+        } else {
+            restoreFrame = panel.frame
+            windowState.maximized = true
+            panel.setFrame(screen.visibleFrame, display: true)
+        }
+        focus()
+    }
+
+    func enterFullScreen() {
+        guard !windowState.fullScreen, !windowState.transitioning else { focus(); return }
+        toggleFullScreen()
+    }
+
+    func toggleFullScreen() {
+        guard let panel, !windowState.transitioning else { return }
+        // A full-screen Space belongs to an app the Dock can show; the icon
+        // goes again when the note leaves full screen.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate()
+        panel.makeKeyAndOrderFront(nil)
+        windowState.transitioning = true
+        panel.level = .normal
+        panel.collectionBehavior = [.fullScreenPrimary]
+        // AppKit can ignore the request outright — mid-deminiaturize, or while
+        // another window is changing Spaces — and then sends no will, did or
+        // fail callback at all. Without one the note would stay "transitioning"
+        // for good: no closing it, no Esc, every header button disabled. A
+        // will-callback bumps the counter, which stands this watchdog down.
+        transitionAttempt += 1
+        let attempt = transitionAttempt
+        panel.toggleNativeFullScreen()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, let panel = self.panel, attempt == self.transitionAttempt,
+                  self.windowState.transitioning else { return }
+            self.windowState.fullScreen = panel.styleMask.contains(.fullScreen)
+            self.finishFullScreenTransition()
+        }
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        windowState.transitioning = true
+        transitionAttempt += 1      // a real transition: its did/fail callback ends it
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        windowState.fullScreen = true
+        finishFullScreenTransition()
+    }
+
+    func windowWillExitFullScreen(_ notification: Notification) {
+        windowState.transitioning = true
+        transitionAttempt += 1
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        windowState.fullScreen = false
+        finishFullScreenTransition()
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        windowState.fullScreen = false
+        finishFullScreenTransition()
+    }
+
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        windowState.fullScreen = true
+        closeAfterTransition = false
+        finishFullScreenTransition()
+    }
+
+    private func finishFullScreenTransition() {
+        windowState.transitioning = false
+        lastActivity = Date()
+        if !windowState.fullScreen { panel?.collectionBehavior = normalCollectionBehavior }
+        applyLevel()
+        AppWindows.refresh()
+        if closeAfterTransition { closeAfterTransition = false; tuck(animated: false) }
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        lastActivity = Date()
+        applyLevel()
+        if !windowState.fullScreen && !windowState.transitioning { panel?.orderFrontRegardless() }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        applyLevel()
     }
 
     /// Where inside the note the user grabbed it, so the paper does not jump
@@ -71,7 +203,6 @@ final class FloatingNote: NSObject, NSWindowDelegate {
 
     func dragTo(_ pointer: NSPoint) {
         guard let panel else { return }
-        lastActivity = Date()
         panel.setFrameOrigin(NSPoint(x: pointer.x - grabOffset.x,
                                      y: pointer.y - grabOffset.y))
     }
@@ -80,19 +211,33 @@ final class FloatingNote: NSObject, NSWindowDelegate {
     func endDrag(cancelled: Bool) {
         if cancelled { tuck(animated: false); return }
         lastActivity = Date()
-        applyLevel()
+        NSApp.activate()
         panel?.makeKeyAndOrderFront(nil)
+        panel?.orderFrontRegardless()
+        applyLevel()
     }
 
-    /// The pin decides the altitude. Unpinned, the note is an ordinary window —
-    /// covered when you work elsewhere, raised when you click it. Pinned, it
-    /// stays above everything, the way a sticky stuck to the bezel would.
-    /// During the pull itself the panel stays at .floating regardless, so it
-    /// cannot slide underneath the deck's own panel mid-drag.
+    private var topLevel: NSWindow.Level {
+        Settings.showOverFullScreen ? .statusBar : .floating
+    }
+
+    /// Focus and the pin decide the altitude. Focused, the note sits above the
+    /// deck. Pinned, it stays above other apps, like a sticky stuck to the
+    /// bezel. Otherwise it is an ordinary window — covered when you work
+    /// elsewhere. A note in its own full-screen Space is always ordinary.
     func applyLevel() {
         guard let panel, let id = noteID else { return }
         let pinned = NoteStore.shared.note(id: id)?.pinned ?? false
-        let level: NSWindow.Level = pinned ? .floating : .normal
+        let level: NSWindow.Level
+        if windowState.fullScreen || windowState.transitioning {
+            level = .normal
+        } else if panel.isKeyWindow {
+            level = NSWindow.Level(rawValue: topLevel.rawValue + 1)
+        } else if pinned {
+            level = topLevel
+        } else {
+            level = .normal
+        }
         if panel.level != level { panel.level = level }
     }
 
@@ -106,17 +251,15 @@ final class FloatingNote: NSObject, NSWindowDelegate {
             NSLog("Noty: focus — no floating panel")
             return
         }
-        NSLog("Noty: focus lift  visible=\(panel.isVisible) level=\(panel.level.rawValue)")
-        // Front-of-level for a background app's normal-level window is the
-        // flaky corner of AppKit ordering. Lift at floating level so the raise
-        // is unambiguous, then settle back to whatever the pin says once the
-        // window is up — a click elsewhere can cover an unpinned note again.
-        panel.level = .floating
+        NSApp.activate()
+        if panel.isMiniaturized { panel.deminiaturize(nil) }
+        if windowState.fullScreen || windowState.transitioning {
+            panel.makeKeyAndOrderFront(nil)
+            return
+        }
+        panel.level = NSWindow.Level(rawValue: topLevel.rawValue + 1)
         panel.orderFrontRegardless()
         panel.makeKeyAndOrderFront(nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-            self?.applyLevel()
-        }
     }
 
     // MARK: Tucking back
@@ -125,14 +268,23 @@ final class FloatingNote: NSObject, NSWindowDelegate {
     /// hover away in the deck, exactly as if it had been closed there.
     func tuck(animated: Bool = true) {
         guard let panel else { return }
-        stopIdleWatch()
-        let id = noteID
+        if windowState.transitioning { closeAfterTransition = true; return }
+        if windowState.fullScreen {
+            closeAfterTransition = true
+            toggleFullScreen()
+            return
+        }
+        stopWatching()
+        if let id = noteID { NoteStore.shared.flush(id: id) }
         noteID = nil
         self.panel = nil
+        panel.delegate = nil
+        onClose?()
 
         let finish = {
-            panel.orderOut(nil)
+            panel.close()
             panel.contentView = nil
+            AppWindows.didClose(Notification(name: NSWindow.willCloseNotification, object: panel))
         }
         guard animated, let screen = panel.screen ?? NSScreen.main else { finish(); return }
         let onRight = !Settings.deckOnLeftEdge
@@ -147,29 +299,47 @@ final class FloatingNote: NSObject, NSWindowDelegate {
             finish()
             panel.alphaValue = 1
         })
-        _ = id
     }
 
-    // MARK: Idle
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        tuck(animated: false)
+        return false
+    }
 
-    private func startIdleWatch() {
-        stopIdleWatch()
+    // MARK: Store, keyboard and idle
+
+    private func startWatching() {
+        stopWatching()
         lastActivity = Date()
-        // Esc tucks the note from anywhere inside it, matching the deck.
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, let panel = self.panel, panel.isKeyWindow else { return event }
             self.lastActivity = Date()
-            if event.keyCode == 53 { self.tuck(); return nil }
+            let plainEscape = event.keyCode == 53 && event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty
+            // Let the input method cancel its marked text first.
+            if let editor = panel.firstResponder as? NSTextView, editor.hasMarkedText() { return event }
+            if plainEscape && (self.windowState.fullScreen || self.windowState.transitioning) {
+                if !self.windowState.transitioning { self.toggleFullScreen() }
+                return nil
+            }
+            if Settings.scClose.matches(event) { self.tuck(); return nil }
             return event
         }
-        idleTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            guard let self, let panel = self.panel, let id = self.noteID else { return }
-            // A note deleted or archived elsewhere has nothing left to float.
-            guard let note = NoteStore.shared.note(id: id), !note.archived else {
+        storeObserver = NoteStore.shared.$notes.receive(on: RunLoop.main).sink { [weak self] notes in
+            guard let self, let id = self.noteID else { return }
+            guard let note = notes.first(where: { $0.id == id }), !note.isTrashed else {
                 self.tuck(animated: false); return
             }
+            self.panel?.title = note.displayTitle
             self.applyLevel()
-            if note.pinned || panel.isKeyWindow
+        }
+        // An unpinned note left alone slides back to the deck. Anything that
+        // says the note is in use — the pin, focus, the pointer resting on it,
+        // a maximized or full-screen window — keeps it out.
+        idleTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            guard let self, let panel = self.panel, let id = self.noteID else { return }
+            let pinned = NoteStore.shared.note(id: id)?.pinned ?? false
+            if pinned || panel.isKeyWindow || self.windowState.maximized
+                || self.windowState.fullScreen || self.windowState.transitioning
                 || panel.frame.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation) {
                 self.lastActivity = Date()
                 return
@@ -180,24 +350,40 @@ final class FloatingNote: NSObject, NSWindowDelegate {
         }
     }
 
-    private func stopIdleWatch() {
+    private func stopWatching() {
+        storeObserver = nil
         idleTimer?.invalidate(); idleTimer = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
     }
+
+    deinit {
+        idleTimer?.invalidate()
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+    }
+
 }
 
-/// Borderless panels refuse key status by default; a note that cannot be typed
-/// into is a screenshot.
-private final class FloatingPanel: NSPanel {
+/// Route native zoom and full-screen controls through the same per-note state.
+/// `AppWindows` recognises the class: a floating note takes no Dock icon
+/// outside full screen.
+final class FloatingPanel: NSWindow {
+    weak var noteController: FloatingNote?
     override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+    override func zoom(_ sender: Any?) { noteController?.toggleMaximize() }
+    override func toggleFullScreen(_ sender: Any?) { noteController?.toggleFullScreen() }
+    func toggleNativeFullScreen() { super.toggleFullScreen(nil) }
 }
 
 /// The note's paper, free of the deck. Same editor, same autosave; the header
 /// doubles as the drag handle.
 private struct FloatingNoteView: View {
     let noteID: String
+    @ObservedObject var windowState: NoteWindowState
     let onActivity: () -> Void
+    let onMaximize: () -> Void
+    let onFullScreen: () -> Void
     let onClose: () -> Void
 
     @ObservedObject private var store = NoteStore.shared
@@ -246,9 +432,25 @@ private struct FloatingNoteView: View {
                 .foregroundStyle(pal.ink.opacity(0.92))
                 .lineLimit(1)
             Spacer(minLength: 6)
+            Button(action: onMaximize) {
+                Image(systemName: windowState.maximized ? "rectangle.compress.vertical" : "rectangle.expand.vertical")
+                    .frame(width: 20, height: 20)
+            }
+            .buttonStyle(.plain)
+            .help(L10n.text(windowState.maximized ? "note.restore_size" : "note.maximize"))
+            .accessibilityLabel(L10n.text(windowState.maximized ? "note.restore_size" : "note.maximize"))
+            .disabled(windowState.fullScreen || windowState.transitioning)
+            Button(action: onFullScreen) {
+                Image(systemName: windowState.fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .frame(width: 20, height: 20)
+            }
+            .buttonStyle(.plain)
+            .help(L10n.text(windowState.fullScreen ? "note.exit_full_screen" : "note.full_screen"))
+            .accessibilityLabel(L10n.text(windowState.fullScreen ? "note.exit_full_screen" : "note.full_screen"))
+            .disabled(windowState.transitioning)
             Button {
                 NoteStore.shared.togglePin(id: note.id)
-                FloatingNote.shared.applyLevel()
+                FloatingNotes.shared.applyLevels()
             } label: {
                 Image(systemName: note.pinned ? "pin.fill" : "pin")
                     .font(Ink.bodyFont(11).weight(.semibold))
@@ -271,6 +473,7 @@ private struct FloatingNoteView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 34)
+        .foregroundStyle(pal.ink.opacity(0.8))
         .contentShape(Rectangle())
         // The header is the handle: NSWindow does the dragging natively, which
         // keeps it smooth and lets it cross displays for free.

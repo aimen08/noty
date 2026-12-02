@@ -21,6 +21,9 @@ final class CloudSync {
     /// Notes parsed during the scan, so performing an action never re-parses a
     /// document that was already parsed this pass.
     private var scanned: [String: Note] = [:]
+    /// Documents with an identity but no `project`/`tags` keys — last saved by
+    /// an older Noty, which drops them. Pulling one keeps the local values.
+    private var predatesOrganization: Set<String> = []
     /// Lowercased file names already spoken for this pass — everything the
     /// folder held when the pass began, plus everything written since. Built
     /// from the index alone, this missed every name on a first sync and let two
@@ -47,7 +50,10 @@ final class CloudSync {
         }
 
         isRunning = true
-        defer { isRunning = false; scanned.removeAll(); claimed.removeAll() }
+        defer {
+            isRunning = false; scanned.removeAll()
+            predatesOrganization.removeAll(); claimed.removeAll()
+        }
 
         let scan = folder.scan()
         claimed = Set(scan.allNames.map { $0.lowercased() })
@@ -89,6 +95,9 @@ final class CloudSync {
             let parsed = NoteDocument.parse(
                 text, fallbackTitle: (name as NSString).deletingPathExtension)
             scanned[name] = parsed.note
+            if parsed.hasIdentity && !parsed.declaresOrganization {
+                predatesOrganization.insert(name)
+            }
             out.append(SyncPlan.RemoteFile(
                 fileName: name,
                 noteID: parsed.hasIdentity ? parsed.note.id : nil,
@@ -117,10 +126,17 @@ final class CloudSync {
             store.delete(id: id)          // keeps the existing ten-second undo
             index.forget(noteID: id)
         case .deleteRemote(let name):
-            folder.remove(name)
+            // Preserve edits made remotely before a local deletion reaches iCloud.
+            if let remote = scanned[name], let local = store.note(id: remote.id), local.isTrashed,
+               remote.body != local.body {
+                guard folder.writeConflict(Self.conflictDocument(for: remote), named: name) else { return }
+            }
+            guard folder.remove(name) else { return }
             if let id = index.id(forFileName: name) { index.forget(noteID: id) }
         case .conflict(let id, let name, let localWins):
             resolve(noteID: id, fileName: name, localWins: localWins)
+        case .forget(let id):
+            index.forget(noteID: id)
         }
     }
 
@@ -160,6 +176,10 @@ final class CloudSync {
         // A foreign editor leaves the header's date stale, so take the later of
         // the two or the deck would show a time from before the edit.
         incoming.modified = max(incoming.modified, fileModified)
+        if predatesOrganization.contains(fileName), let local = store.note(id: incoming.id) {
+            incoming.project = local.project
+            incoming.tags = local.tags
+        }
         store.absorb(incoming)
         index.record(noteID: incoming.id, fileName: fileName,
                      noteModified: incoming.modified, fileModified: fileModified)

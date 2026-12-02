@@ -42,11 +42,13 @@ struct DeckRootView: View {
 
             ZStack(alignment: onRight ? .topTrailing : .topLeading) {
 
-                if deck.fanVisible || h > lay.stackHeight {
+                if deck.showsEdgeColumn(panelTallerThanStack: h > lay.stackHeight,
+                                        showsActions: lay.showsActions) {
                     FanColumn(deck: deck, controller: controller,
                               notes: visible, hiddenCount: showsMoreTab ? hiddenCount : 0,
                               layout: lay, onRight: onRight)
                         .padding(.top, fanTop(lay, panelHeight: h))
+                        .transition(.opacity)
                 }
 
                 PillView(notes: store.active)
@@ -74,6 +76,7 @@ struct DeckRootView: View {
                    alignment: onRight ? .topTrailing : .topLeading)
         }
         .animation(.spring(response: 0.30, dampingFraction: 0.9), value: deck.fanVisible)
+        .animation(.easeInOut(duration: 0.18), value: deck.edgeTabsHidden)
         .animation(.easeInOut(duration: 0.22), value: deck.style)
     }
 
@@ -182,16 +185,27 @@ struct FanColumn: View {
         ZStack(alignment: onRight ? .topTrailing : .topLeading) {
             Group {
                 if deck.showAll && layout.overflows {
-                    ScrollView(.vertical, showsIndicators: false) {
-                        stack.padding(.vertical, 4)
+                    // Hidden tabs leave plus and cog as the only visible rows,
+                    // and they sit at the foot of the scrolled list. Bring them
+                    // into view and hold the list still, so they cannot be
+                    // scrolled away behind cards nobody can see.
+                    ScrollViewReader { proxy in
+                        ScrollView(.vertical, showsIndicators: false) {
+                            stack.padding(.vertical, 4)
+                        }
+                        .frame(height: layout.cap)
+                        .scrollClipDisabled()
+                        .scrollDisabled(deck.edgeTabsHidden)
+                        .onAppear { revealActions(proxy) }
+                        .onChange(of: deck.edgeTabsHidden) { _, _ in revealActions(proxy) }
                     }
-                    .frame(height: layout.cap)
-                    .scrollClipDisabled()
                 } else {
                     stack
                 }
             }
-            .overlay(alignment: onRight ? .trailing : .leading) { spine }
+            .overlay(alignment: onRight ? .trailing : .leading) {
+                spine.opacity(deck.edgeTabsHidden ? 0 : 1)
+            }
 
             if let previewNote = activePreviewNote {
                 NotePreviewCard(note: previewNote, onRight: onRight, onHoverChanged: { inside in
@@ -229,6 +243,13 @@ struct FanColumn: View {
         }
     }
 
+    private static let actionsAnchor = "deck-actions"
+
+    private func revealActions(_ proxy: ScrollViewProxy) {
+        guard deck.edgeTabsHidden, layout.showsActions else { return }
+        proxy.scrollTo(Self.actionsAnchor, anchor: .bottom)
+    }
+
     /// The lap comes from negative stack spacing — real layout, so hit areas follow
     /// the tabs. (`.offset` would draw them in the right place but leave their taps
     /// behind at the top of the stack.) Paint order is left to declaration order: a
@@ -238,6 +259,9 @@ struct FanColumn: View {
     private var stack: some View {
         let total = notes.count + (hiddenCount > 0 ? 1 : 0) + (layout.showsActions ? 2 : 0)
         return VStack(spacing: layout.spacing) {
+            // Fade the cards in place. Removing them would slide plus and cog
+            // up into the space the open note covers.
+            Group {
             if notes.isEmpty {
                 EmptyTab(height: layout.itemHeight, strip: layout.pitch, onRight: onRight) {
                     (NSApp.delegate as? AppDelegate)?.newNote()
@@ -305,6 +329,9 @@ struct FanColumn: View {
                 .padding(.top, layout.moreGap - layout.spacing)   // undo the lap
                 .staged(index: notes.count, total: total, revealed: isRevealed, onRight: onRight)
             }
+            }
+            .opacity(deck.edgeTabsHidden ? 0 : 1)
+            .allowsHitTesting(!deck.edgeTabsHidden)
             if layout.showsActions {
                 PlusButton { (NSApp.delegate as? AppDelegate)?.newNote() }
                     .padding(.top, DeckGeom.plusGap - layout.spacing)
@@ -312,6 +339,7 @@ struct FanColumn: View {
                 CogButton { (NSApp.delegate as? AppDelegate)?.openSettings() }
                     .padding(.top, DeckGeom.cogGap - layout.spacing)
                     .staged(index: notes.count + (hiddenCount > 0 ? 1 : 0) + 1, total: total, revealed: isRevealed, onRight: onRight)
+                    .id(Self.actionsAnchor)
             }
         }
         .frame(width: DeckGeom.tabWidth)
@@ -680,10 +708,7 @@ struct NotePreviewCard: View {
                     }
                 }
 
-                let lines = note.body.split(whereSeparator: \.isNewline).map(String.init)
-                    .map(Note.strippingImageTokens)
-                    .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-                let previewLines = Array((note.hasCustomTitle ? lines : Array(lines.dropFirst())).prefix(4))
+                let previewLines = Array(note.previewLines.prefix(4))
                 if !previewLines.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(Array(previewLines.enumerated()), id: \.offset) { _, line in
@@ -836,6 +861,9 @@ struct CogButton: View {
 extension View {
     func noteContextMenu(_ note: Note) -> some View {
         contextMenu {
+            Button(L10n.text("organize.float")) { FloatingNotes.shared.open(ids: [note.id]) }
+            Button(L10n.text("note.maximize")) { FloatingNotes.shared.maximize(id: note.id) }
+            Button(L10n.text("note.full_screen")) { FloatingNotes.shared.fullScreen(id: note.id) }
             Button(note.pinned ? L10n.text("action.unpin") : L10n.text("action.pin")) { NoteStore.shared.togglePin(id: note.id) }
             Button(L10n.text("action.archive")) { NoteStore.shared.setArchived(id: note.id, true) }
             Button(L10n.text("help.cycle_colour")) { NoteStore.shared.cycleColor(id: note.id) }

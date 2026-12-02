@@ -66,6 +66,8 @@ enum CloudSyncTests {
         order: -2.5
         direction: rightToLeft
         title: Shopping
+        project: ""
+        tags: []
         ---
 
         - [ ] milk

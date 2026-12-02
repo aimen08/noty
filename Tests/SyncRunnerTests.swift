@@ -293,7 +293,8 @@ enum SyncRunnerTests {
             check(store.notes.count == 2, "the copy must land on the deck as a second note")
             check(Set(store.notes.map(\.id)).count == 2,
                   "the two notes must not share an identity")
-            check(folder.files["Site 2.md"]?.contains("noty-id: A") == false,
+            // Whole line: the new identity is a UUID, and one in sixteen begins with "A".
+            check(folder.files["Site 2.md"]?.contains("noty-id: A\n") == false,
                   "the copy's file must be rewritten with its own identity")
             check(folder.files["Site.md"]?.contains("noty-id: A") == true,
                   "the original must keep the identity the index knows")

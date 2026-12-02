@@ -35,7 +35,12 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 
 /// Thin UserDefaults wrapper for the handful of togglable preferences.
 enum Settings {
-    private static let d = UserDefaults.standard
+    private static let d: UserDefaults = {
+        if let path = Paths.isolatedDataDir {
+            return UserDefaults(suiteName: "app.noty.isolated." + URL(fileURLWithPath: path).lastPathComponent) ?? .standard
+        }
+        return .standard
+    }()
     private static let applicationDomain = Bundle.main.bundleIdentifier ?? "app.noty.Noty"
 
     /// Uses the same application-domain preference as macOS System Settings,
@@ -143,6 +148,13 @@ enum Settings {
     static var scAllNotes: Shortcut {
         get { shortcut("scAllNotes", default: Shortcut(keyCode: 0, modifiers: 2048 | 256)) }
         set { setShortcut("scAllNotes", newValue) }
+    }
+    static var scGlobalSearch: Shortcut {
+        // Unassigned by default. A global ⌥⌘F would take Find and Replace from
+        // Xcode and VS Code, and the search field from Mail and Safari, the
+        // moment someone updated — set one in Settings.
+        get { shortcut("scGlobalSearch", default: .none) }
+        set { setShortcut("scGlobalSearch", newValue) }
     }
     static var scCapture: Shortcut {
         get { shortcut("scCapture", default: Shortcut(keyCode: 49, modifiers: 512 | 256)) }  // ⇧⌘Space
@@ -258,6 +270,21 @@ enum Settings {
     /// How long the pointer must rest on a tab before it opens, so sweeping past
     /// the deck does not open every note in turn.
     static let openOnHoverDelay: TimeInterval = 0.4
+
+    /// While a note is docked to the screen edge, its title column lists every
+    /// note and highlights the open one. Off keeps the single current title.
+    static var edgeTitleColumn: Bool {
+        get { d.object(forKey: "edgeTitleColumn") as? Bool ?? false }
+        set { d.set(newValue, forKey: "edgeTitleColumn") }
+    }
+
+    /// Hide the tab cards along the screen edge while a note is docked there.
+    /// Off keeps the cards beside the open note. Pulling the note off the edge
+    /// brings the cards back even while this stays on.
+    static var hideEdgeTabsWhenDocked: Bool {
+        get { d.object(forKey: "hideEdgeTabsWhenDocked") as? Bool ?? false }
+        set { d.set(newValue, forKey: "hideEdgeTabsWhenDocked") }
+    }
 
     /// Show a lightweight peek / flyout preview card when hovering a tab.
     static var tabPreview: Bool {

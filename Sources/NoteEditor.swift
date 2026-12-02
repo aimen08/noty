@@ -132,6 +132,33 @@ final class HidingLayoutManager: NSLayoutManager {
 /// Text view that treats a leading ☐ / ☑ as a real checkbox: clicking the box
 /// toggles it, Return carries the list on, and finished lines get struck through.
 final class TaskTextView: NSTextView {
+    /// ⌘B, ⌘I, ⇧⌘X and the formatting bar. One replacement of only the lines
+    /// touched, through the normal edit path, so autosave sees it and a single
+    /// undo reverses it.
+    func applyFormatting(_ command: NoteFormatting.Command) {
+        guard isEditable, !hasMarkedText(), let storage = textStorage,
+              let edit = NoteFormatting.toggle(command, in: string, selection: selectedRange()),
+              shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+        let viewport = EditorViewport(self)
+        defer { viewport?.restore(in: self) }
+        storage.replaceCharacters(in: edit.range, with: edit.replacement)
+        didChangeText()
+        setSelectedRange(edit.selection)
+        undoManager?.setActionName(L10n.text("format.undo"))
+        window?.makeFirstResponder(self)
+    }
+
+    @objc func notyToggleBold(_ sender: Any?) { applyFormatting(.bold) }
+    @objc func notyToggleItalic(_ sender: Any?) { applyFormatting(.italic) }
+    @objc func notyToggleStrike(_ sender: Any?) { applyFormatting(.strike) }
+
+    override func shouldChangeText(in affectedCharRange: NSRange,
+                                   replacementString: String?) -> Bool {
+        // Programmatic checkbox/image edits use this entry point directly;
+        // AppKit does not consistently gate them on the editor's read-only state.
+        guard isEditable else { return false }
+        return super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
+    }
 
     /// Owns the image overlays and the line-height delegate for image tokens.
     /// Installed by NoteTextView.makeNSView; kept on the view so the editor
@@ -155,7 +182,9 @@ final class TaskTextView: NSTextView {
 
     override func insertTab(_ sender: Any?) {
         if handleTabIndentation(shift: false) { return }
-        super.insertTab(sender)
+        if shouldChangeText(in: selectedRange(), replacementString: "  ") {
+            insertText("  ", replacementRange: selectedRange())
+        }
     }
 
     override func insertBacktab(_ sender: Any?) {
@@ -173,6 +202,9 @@ final class TaskTextView: NSTextView {
     }
 
     private func handleListAutoContinuationOnNewline() -> Bool {
+        // A recognized list command consumes Return even when shouldChangeText
+        // returns false: the formatting normalizer may already have applied it.
+        // Falling through to super would insert a second newline.
         guard let storage = textStorage else { return false }
         let ns = string as NSString
         let sel = selectedRange()
@@ -193,8 +225,8 @@ final class TaskTextView: NSTextView {
                     storage.replaceCharacters(in: lineRange, with: replacement)
                     didChangeText()
                     setSelectedRange(NSRange(location: lineRange.location + (replacement as NSString).length, length: 0))
-                    return true
                 }
+                return true
             } else {
                 // Continue new empty task item
                 let nextPrefix = "\n\(indent)\(Tasks.openPrefix)"
@@ -202,8 +234,8 @@ final class TaskTextView: NSTextView {
                     storage.replaceCharacters(in: sel, with: nextPrefix)
                     didChangeText()
                     setSelectedRange(NSRange(location: sel.location + (nextPrefix as NSString).length, length: 0))
-                    return true
                 }
+                return true
             }
         }
 
@@ -220,16 +252,16 @@ final class TaskTextView: NSTextView {
                     storage.replaceCharacters(in: lineRange, with: replacement)
                     didChangeText()
                     setSelectedRange(NSRange(location: lineRange.location + (replacement as NSString).length, length: 0))
-                    return true
                 }
+                return true
             } else {
                 let nextPrefix = "\n\(indent)\(bullet) "
                 if shouldChangeText(in: sel, replacementString: nextPrefix) {
                     storage.replaceCharacters(in: sel, with: nextPrefix)
                     didChangeText()
                     setSelectedRange(NSRange(location: sel.location + (nextPrefix as NSString).length, length: 0))
-                    return true
                 }
+                return true
             }
         }
 
@@ -246,8 +278,8 @@ final class TaskTextView: NSTextView {
                     storage.replaceCharacters(in: lineRange, with: replacement)
                     didChangeText()
                     setSelectedRange(NSRange(location: lineRange.location + (replacement as NSString).length, length: 0))
-                    return true
                 }
+                return true
             } else {
                 let nextNumber = incrementNumberSection(rawNumber)
                 let nextPrefix = "\n\(indent)\(nextNumber). "
@@ -255,8 +287,8 @@ final class TaskTextView: NSTextView {
                     storage.replaceCharacters(in: sel, with: nextPrefix)
                     didChangeText()
                     setSelectedRange(NSRange(location: sel.location + (nextPrefix as NSString).length, length: 0))
-                    return true
                 }
+                return true
             }
         }
 
@@ -272,6 +304,25 @@ final class TaskTextView: NSTextView {
         return numberStr
     }
 
+    private func previousOrderedListNumber(before location: Int, in ns: NSString) -> (number: String, indent: String)? {
+        let pattern = try! NSRegularExpression(pattern: "^([ \\t]*)((?:\\d+\\.)*\\d+)[.)][ \\t]+(.*)$")
+        var loc = location
+        while loc > 0 {
+            let (lineRange, lineText) = lineContentRange(for: loc - 1, in: ns)
+            let trimmed = lineText.trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty {
+                if let match = pattern.firstMatch(in: lineText, range: NSRange(location: 0, length: (lineText as NSString).length)) {
+                    let indent = (lineText as NSString).substring(with: match.range(at: 1))
+                    let num = (lineText as NSString).substring(with: match.range(at: 2))
+                    return (number: num, indent: indent)
+                }
+                return nil
+            }
+            loc = lineRange.location
+        }
+        return nil
+    }
+
     private func handleTabIndentation(shift: Bool) -> Bool {
         guard let storage = textStorage else { return false }
         let ns = string as NSString
@@ -279,35 +330,112 @@ final class TaskTextView: NSTextView {
         let (lineRange, lineText) = lineContentRange(for: sel.location, in: ns)
 
         // Check if current line is an ordered list (e.g. "1. " -> "1.1 " on Tab, "1.1 " -> "1. " on Shift+Tab)
-        let orderedPattern = try! NSRegularExpression(pattern: "^([ \\t]*)((?:\\d+\\.)*\\d+)[.)][ \\t]+(.*)$")
+        let orderedPattern = try! NSRegularExpression(pattern: "^([ \\t]*)((?:\\d+\\.)*\\d+)([.)])([ \\t]+)(.*)$")
         if let match = orderedPattern.firstMatch(in: lineText, range: NSRange(location: 0, length: (lineText as NSString).length)) {
             let indent = (lineText as NSString).substring(with: match.range(at: 1))
             let numStr = (lineText as NSString).substring(with: match.range(at: 2))
-            let rest = (lineText as NSString).substring(with: match.range(at: 3))
+            let delimiter = (lineText as NSString).substring(with: match.range(at: 3))
+            let separator = (lineText as NSString).substring(with: match.range(at: 4))
+            let rest = (lineText as NSString).substring(with: match.range(at: 5))
+
+            let prev = previousOrderedListNumber(before: lineRange.location, in: ns)
+            let currParts = numStr.split(separator: ".").map(String.init)
+            let currLevel = currParts.count
 
             if !shift {
-                // Tab: create deeper sub-level (1. -> 1.1., 1.1 -> 1.1.1.)
-                let newNum = numStr + ".1"
-                let newLine = "\(indent)\(newNum). \(rest)"
+                // Tab: create deeper sub-level (e.g. "2." under "1." becomes "1.1")
+                let targetLevel = currLevel + 1
+                let newNum: String
+                if let prev {
+                    let prevParts = prev.number.split(separator: ".").map(String.init)
+                    let prevLevel = prevParts.count
+                    if targetLevel > prevLevel {
+                        var parts = prevParts
+                        while parts.count < targetLevel {
+                            parts.append("1")
+                        }
+                        newNum = parts.joined(separator: ".")
+                    } else {
+                        var prefixParts = Array(prevParts.prefix(targetLevel))
+                        if let last = prefixParts.last, let val = Int(last) {
+                            prefixParts[prefixParts.count - 1] = String(val + 1)
+                        }
+                        newNum = prefixParts.joined(separator: ".")
+                    }
+                } else {
+                    newNum = numStr + ".1"
+                }
+
+                let newIndent = indent + "  "
+                let newLine = "\(newIndent)\(newNum)\(delimiter)\(separator)\(rest)"
                 if shouldChangeText(in: lineRange, replacementString: newLine) {
                     storage.replaceCharacters(in: lineRange, with: newLine)
                     didChangeText()
                     let diff = (newLine as NSString).length - lineRange.length
-                    setSelectedRange(NSRange(location: max(0, sel.location + diff), length: 0))
+                    setSelectedRange(NSRange(location: max(lineRange.location, sel.location + diff), length: 0))
                     return true
                 }
             } else {
-                // Shift+Tab: pop out of sub-level (1.1.1 -> 1.1, 1.1 -> 1)
-                var parts = numStr.split(separator: ".").map(String.init)
-                if parts.count > 1 {
-                    parts.removeLast()
-                    let newNum = parts.joined(separator: ".")
-                    let newLine = "\(indent)\(newNum). \(rest)"
+                // Shift+Tab: pop out of sub-level (e.g. "1.1" -> "2.", "1.2.1" -> "1.3")
+                if currLevel > 1 {
+                    let targetLevel = currLevel - 1
+                    let newNum: String
+                    if let prev {
+                        let prevParts = prev.number.split(separator: ".").map(String.init)
+                        if prevParts.count >= targetLevel {
+                            var prefixParts = Array(prevParts.prefix(targetLevel))
+                            if let last = prefixParts.last, let val = Int(last) {
+                                prefixParts[prefixParts.count - 1] = String(val + 1)
+                            }
+                            newNum = prefixParts.joined(separator: ".")
+                        } else {
+                            var parts = currParts
+                            parts.removeLast()
+                            newNum = parts.joined(separator: ".")
+                        }
+                    } else {
+                        var parts = currParts
+                        parts.removeLast()
+                        newNum = parts.joined(separator: ".")
+                    }
+
+                    let newIndent: String
+                    if indent.hasPrefix("  ") {
+                        newIndent = String(indent.dropFirst(2))
+                    } else if indent.hasPrefix("\t") {
+                        newIndent = String(indent.dropFirst(1))
+                    } else if indent.hasPrefix(" ") {
+                        newIndent = String(indent.dropFirst(1))
+                    } else {
+                        newIndent = ""
+                    }
+
+                    let newLine = "\(newIndent)\(newNum)\(delimiter)\(separator)\(rest)"
                     if shouldChangeText(in: lineRange, replacementString: newLine) {
                         storage.replaceCharacters(in: lineRange, with: newLine)
                         didChangeText()
                         let diff = (newLine as NSString).length - lineRange.length
-                        setSelectedRange(NSRange(location: max(0, sel.location + diff), length: 0))
+                        setSelectedRange(NSRange(location: max(lineRange.location, sel.location + diff), length: 0))
+                        return true
+                    }
+                } else if !indent.isEmpty {
+                    let newIndent: String
+                    let removedCount: Int
+                    if indent.hasPrefix("\t") {
+                        newIndent = String(indent.dropFirst(1))
+                        removedCount = 1
+                    } else if indent.hasPrefix("  ") {
+                        newIndent = String(indent.dropFirst(2))
+                        removedCount = 2
+                    } else {
+                        newIndent = String(indent.dropFirst(1))
+                        removedCount = 1
+                    }
+                    let newLine = "\(newIndent)\(numStr)\(delimiter)\(separator)\(rest)"
+                    if shouldChangeText(in: lineRange, replacementString: newLine) {
+                        storage.replaceCharacters(in: lineRange, with: newLine)
+                        didChangeText()
+                        setSelectedRange(NSRange(location: max(lineRange.location, sel.location - removedCount), length: 0))
                         return true
                     }
                 }
@@ -315,7 +443,7 @@ final class TaskTextView: NSTextView {
         }
 
         // Bullet list or task item: adjust leading spaces/tabs on Tab / Shift+Tab
-        let bulletOrTaskPattern = try! NSRegularExpression(pattern: "^([ \\t]*)([-*+]|[\u{2610}\u{2611}]|- \\[[ xX]\\])[ \\t]+(.*)$")
+        let bulletOrTaskPattern = try! NSRegularExpression(pattern: "^([ \\t]*)([-*+]|[☐☑]|- \\[[ xX]\\])[ \\t]+(.*)$")
         if let match = bulletOrTaskPattern.firstMatch(in: lineText, range: NSRange(location: 0, length: (lineText as NSString).length)) {
             let indent = (lineText as NSString).substring(with: match.range(at: 1))
             let marker = (lineText as NSString).substring(with: match.range(at: 2))
@@ -327,7 +455,7 @@ final class TaskTextView: NSTextView {
                 if shouldChangeText(in: lineRange, replacementString: newLine) {
                     storage.replaceCharacters(in: lineRange, with: newLine)
                     didChangeText()
-                    setSelectedRange(NSRange(location: max(0, sel.location + 2), length: 0))
+                    setSelectedRange(NSRange(location: max(lineRange.location, sel.location + 2), length: 0))
                     return true
                 }
             } else if !indent.isEmpty {
@@ -347,11 +475,39 @@ final class TaskTextView: NSTextView {
                 if shouldChangeText(in: lineRange, replacementString: newLine) {
                     storage.replaceCharacters(in: lineRange, with: newLine)
                     didChangeText()
-                    setSelectedRange(NSRange(location: max(0, sel.location - removedCount), length: 0))
+                    setSelectedRange(NSRange(location: max(lineRange.location, sel.location - removedCount), length: 0))
                     return true
                 }
             }
             return true
+        }
+
+        // General text outdent on Shift+Tab
+        if shift {
+            let leadingPattern = try! NSRegularExpression(pattern: "^([ \\t]+)(.*)$")
+            if let match = leadingPattern.firstMatch(in: lineText, range: NSRange(location: 0, length: (lineText as NSString).length)) {
+                let indent = (lineText as NSString).substring(with: match.range(at: 1))
+                let rest = (lineText as NSString).substring(with: match.range(at: 2))
+                let newIndent: String
+                let removedCount: Int
+                if indent.hasPrefix("  ") {
+                    newIndent = String(indent.dropFirst(2))
+                    removedCount = 2
+                } else if indent.hasPrefix("\t") {
+                    newIndent = String(indent.dropFirst(1))
+                    removedCount = 1
+                } else {
+                    newIndent = String(indent.dropFirst(1))
+                    removedCount = 1
+                }
+                let newLine = "\(newIndent)\(rest)"
+                if shouldChangeText(in: lineRange, replacementString: newLine) {
+                    storage.replaceCharacters(in: lineRange, with: newLine)
+                    didChangeText()
+                    setSelectedRange(NSRange(location: max(lineRange.location, sel.location - removedCount), length: 0))
+                    return true
+                }
+            }
         }
 
         return false
@@ -597,6 +753,10 @@ final class TaskTextView: NSTextView {
     /// data, which would keep paste(_:) from ever seeing it. Claim the command
     /// whenever the clipboard can provide an image.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if [#selector(notyToggleBold(_:)), #selector(notyToggleItalic(_:)),
+            #selector(notyToggleStrike(_:))].contains(item.action) {
+            return isEditable && !hasMarkedText()
+        }
         if (item.action == #selector(paste(_:)) || item.action == #selector(pasteAsPlainText(_:))),
            ImagePasteboard.canProvideImage(.general) {
             return true
@@ -687,6 +847,7 @@ struct NoteTextView: NSViewRepresentable {
     /// alternative — comparing a freshly built NSColor and NSFont — is not
     /// reliably equal, so a full restyle ran on every re-render.
     var styleToken: String = ""
+    var editable: Bool = true
 
     static func bodyFont(_ size: CGFloat) -> NSFont { Ink.body(size) }
 
@@ -718,6 +879,7 @@ struct NoteTextView: NSViewRepresentable {
                             height: CGFloat.greatestFiniteMagnitude)
         tv.delegate = context.coordinator
         tv.isRichText = false
+        tv.isEditable = editable
         tv.allowsUndo = true
         tv.drawsBackground = false
         tv.font = Self.bodyFont(fontSize)
@@ -759,6 +921,7 @@ struct NoteTextView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let tv = scroll.documentView as? NSTextView else { return }
+        tv.isEditable = editable
         context.coordinator.parent = self
         context.coordinator.synchronize(tv)
         Self.applyTextDirection(textDirection, to: tv)
@@ -931,6 +1094,9 @@ struct NoteTextView: NSViewRepresentable {
                 return
             }
 
+            let viewport = EditorViewport(tv)
+            defer { viewport?.restore(in: tv) }
+
             let font = NoteTextView.bodyFont(parent.fontSize)
             let line = activeLine(in: tv)
             isApplyingStyles = true
@@ -983,6 +1149,9 @@ struct NoteTextView: NSViewRepresentable {
         /// Return on a task line starts the next task; on an empty one, ends the list.
         func textView(_ tv: NSTextView, shouldChangeTextIn range: NSRange,
                       replacementString replacement: String?) -> Bool {
+            // Custom checkbox/image actions also pass here; isEditable alone
+            // only stops AppKit's standard keyboard editing commands.
+            guard parent.editable && tv.isEditable else { return false }
             guard replacement == "\n" else { return true }
             let ns = tv.string as NSString
             guard range.location <= ns.length else { return true }
@@ -1113,11 +1282,30 @@ struct NoteEditorView: View {
     }
 
     /// The note's own tab, carried along so it reads as growing out of the deck.
-    ///
+    /// With the title-column preference on, the same strip lists every note.
+    private var gutter: some View {
+        gutterBody
+            .overlay(alignment: onRight ? .trailing : .leading) {
+                EdgeLine()
+                    .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                    .foregroundStyle(pal.ink.opacity(0.22))
+                    .frame(width: 1)
+            }
+    }
+
+    @ViewBuilder
+    private var gutterBody: some View {
+        if deck.edgeTitles {
+            titleColumn
+        } else {
+            singleTitle
+        }
+    }
+
     /// `rotationEffect` is a render transform, not a layout one: a rotated label
     /// still *measures* at its unrotated width, so the tint has to be sized on its
     /// own and the label clipped into it, or the background bleeds across the note.
-    private var gutter: some View {
+    private var singleTitle: some View {
         Rectangle()
             .fill(pal.dash.opacity(0.20))
             .frame(width: DeckGeom.gutterWidth)
@@ -1132,33 +1320,126 @@ struct NoteEditorView: View {
                     .rotationEffect(.degrees(onRight ? 90 : -90))
             }
             .clipped()
-            .overlay(alignment: onRight ? .trailing : .leading) {
-                EdgeLine()
-                    .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-                    .foregroundStyle(pal.ink.opacity(0.22))
-                    .frame(width: 1)
-            }
-            // Grab the tab and pull the note off the deck: past the threshold
-            // the floating panel takes over under the cursor, and the sheet
-            // here hides but stays in the hierarchy — removing it would end
-            // this very gesture mid-drag.
-            .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                .onChanged { v in
-                    if detaching {
-                        FloatingNote.shared.dragTo(NSEvent.mouseLocation)
-                    } else if (onRight ? -v.translation.width : v.translation.width) > 40 {
-                        detaching = true
-                        deck.isDragging = true
-                        flush()
-                        controller.detachExpandedNote(at: NSEvent.mouseLocation)
-                    }
+            .gesture(detachGesture(requireHorizontal: false))
+    }
+
+    private var titleColumn: some View {
+        let active = store.active
+        let layout = EdgeTitleColumn.layout(
+            notes: active.map { EdgeTitleNote(id: $0.id, title: $0.displayTitle) },
+            currentID: note.id,
+            height: deck.noteSize.height,
+            enabled: true)
+        return fittedColumn(active: active, layout: layout)
+            .frame(width: DeckGeom.gutterWidth, height: deck.noteSize.height)
+            .clipped()
+    }
+
+    @ViewBuilder
+    private func fittedColumn(active: [Note], layout: EdgeTitleLayout) -> some View {
+        if layout.scrolls {
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: false) {
+                    titleStack(active: active, layout: layout)
                 }
-                .onEnded { _ in
-                    guard detaching else { return }
-                    detaching = false
-                    deck.isDragging = false
-                    controller.finishDetach()
-                })
+                .onAppear { proxy.scrollTo(note.id, anchor: .center) }
+                .onChange(of: note.id) { _, id in
+                    proxy.scrollTo(id, anchor: .center)
+                }
+            }
+        } else {
+            titleStack(active: active, layout: layout)
+        }
+    }
+
+    private func titleStack(active: [Note], layout: EdgeTitleLayout) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(active.enumerated()), id: \.element.id) { index, item in
+                if layout.slots.indices.contains(index) {
+                    titleSlot(item,
+                              height: layout.slots[index].height,
+                              highlighted: layout.slots[index].highlighted,
+                              showsDivider: index < active.count - 1)
+                }
+            }
+        }
+    }
+
+    /// Other notes sit on their own paper, dimmed. The open note keeps full
+    /// paper and a colour bar on the inner edge. Pulling that strip outward
+    /// still detaches the note; the gesture stays simultaneous so the column
+    /// can scroll.
+    @ViewBuilder
+    private func titleSlot(_ item: Note, height: CGFloat, highlighted: Bool,
+                           showsDivider: Bool) -> some View {
+        let slot = titleSlotChrome(item, height: height, highlighted: highlighted,
+                                   showsDivider: showsDivider)
+        if highlighted {
+            slot.simultaneousGesture(detachGesture(requireHorizontal: true))
+        } else {
+            slot
+        }
+    }
+
+    private func titleSlotChrome(_ item: Note, height: CGFloat, highlighted: Bool,
+                                 showsDivider: Bool) -> some View {
+        let ink = item.palette.ink
+        return ZStack {
+            item.palette.paper
+            if !highlighted {
+                Color.black.opacity(0.22)
+            }
+            VerticalTabLabel(title: item.displayTitle,
+                             strip: max(height, 1),
+                             onRight: onRight,
+                             ink: highlighted ? ink : ink.opacity(0.55))
+        }
+        .frame(width: DeckGeom.gutterWidth, height: height)
+        .overlay(alignment: .bottom) {
+            if showsDivider {
+                Rectangle().fill(Color.black.opacity(0.12)).frame(height: 0.5)
+            }
+        }
+        .overlay(alignment: onRight ? .leading : .trailing) {
+            if highlighted {
+                Rectangle().fill(item.palette.dash).frame(width: 3)
+            }
+        }
+        .contentShape(Rectangle())
+        .help(item.displayTitle)
+        .id(item.id)
+        .onTapGesture {
+            guard item.id != note.id else { return }
+            flush()
+            controller.expand(item.id)
+        }
+    }
+
+    /// Grab the tab and pull the note off the deck: past the threshold the
+    /// floating panel takes over under the cursor, and the sheet here hides
+    /// but stays in the hierarchy — removing it would end this very gesture
+    /// mid-drag. Horizontal-only lets a scrolling title column keep its scroll.
+    private func detachGesture(requireHorizontal: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .onChanged { v in
+                let pull = onRight ? -v.translation.width : v.translation.width
+                let outward = pull > 40 && (!requireHorizontal
+                    || abs(v.translation.width) > abs(v.translation.height))
+                if detaching {
+                    FloatingNotes.shared.dragTo(NSEvent.mouseLocation)
+                } else if outward {
+                    detaching = true
+                    deck.isDragging = true
+                    flush()
+                    controller.detachExpandedNote(at: NSEvent.mouseLocation)
+                }
+            }
+            .onEnded { _ in
+                guard detaching else { return }
+                detaching = false
+                deck.isDragging = false
+                controller.finishDetach()
+            }
     }
 
     private var header: some View {
@@ -1195,6 +1476,10 @@ struct NoteEditorView: View {
             }
 
             Spacer(minLength: 6)
+            NoteWindowButtons(noteID: note.id) {
+                flush()
+                controller.collapseToRest()
+            }
             Text(store.unsavedIDs.contains(note.id)
                  ? L10n.text("note.not_saved")
                  : L10n.format("note.saved", Fmt.ago(note.modified)))

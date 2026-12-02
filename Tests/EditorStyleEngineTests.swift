@@ -8,6 +8,12 @@ struct EditorStyleEngineTests {
     private static var failures = 0
 
     static func main() {
+        // The suite creates notes, images and preferences through the app's
+        // own stores. Without an isolated directory those are the real ones.
+        guard Paths.isolatedDataDir != nil else {
+            print("EditorStyleEngineTests: refusing to run without NOTY_DATA_DIR — run ./scripts/test-editor.sh")
+            exit(2)
+        }
         testSingleCharacterScope()
         testNewlineBoundaries()
         testDistantRangesStayDisjoint()
@@ -22,6 +28,8 @@ struct EditorStyleEngineTests {
         testLongNotePlanningStaysLocal()
         testTextDirectionConfiguration()
         testVerticalTabLabelLayout()
+        testEdgeTitleColumn()
+        testHideEdgeTabsWhileDocked()
         testLegacyArchiveDefaultsToAutomaticDirection()
         testTextDirectionDatabaseMigration()
         LocalizationTests.run { check($0, $1) }
@@ -30,7 +38,11 @@ struct EditorStyleEngineTests {
         SyncRunnerTests.run { check($0, $1) }
         ImageInteractionTests.run { check($0, $1) }
         testCustomNoteTitleBehavior()
+        testOrderedListIndentation()
         PersistenceTests.run { check($0, $1) }
+        OrganizationTests.run { check($0, $1) }
+        FormattingTests.run { check($0, $1) }
+        GlobalSearchTests.run { check($0, $1) }
 
         guard failures == 0 else {
             fputs("EditorStyleEngineTests: \(failures) failure(s)\n", stderr)
@@ -147,6 +159,85 @@ struct EditorStyleEngineTests {
               "a squeezed vertical title must end with an ellipsis")
         check(fitted.reduce(0) { $0 + $1.advance } <= DeckGeom.tabGlyphAdvance * 2.5,
               "fitted vertical title must stay within its strip")
+    }
+
+    private static func testEdgeTitleColumn() {
+        let notes = [
+            EdgeTitleNote(id: "a", title: "Alpha"),
+            EdgeTitleNote(id: "b", title: "Bravo"),
+            EdgeTitleNote(id: "c", title: "中文"),
+        ]
+        let roomy = DeckGeom.pitchMax * 6
+        let off = EdgeTitleColumn.layout(notes: notes, currentID: "b",
+                                         height: roomy, enabled: false)
+        check(off.slots == [EdgeTitleSlot(id: "b", highlighted: true, height: roomy)]
+              && !off.scrolls,
+              "a closed title column keeps only the open note at full height")
+
+        let on = EdgeTitleColumn.layout(notes: notes, currentID: "b",
+                                        height: roomy, enabled: true)
+        check(on.slots.map(\.id) == ["a", "b", "c"] && !on.scrolls,
+              "an open title column lists every note in order")
+        check(on.slots.map(\.highlighted) == [false, true, false],
+              "only the open note is highlighted")
+        let sum = on.slots.reduce(0) { $0 + $1.height }
+        check(abs(sum - roomy) < 0.01, "fitted titles must fill the column, sum \(sum)")
+        check(zip(on.slots, notes).allSatisfy { slot, note in
+            slot.height + 0.01 >= EdgeTitleColumn.stripHeight(for: note.title)
+        }, "sharing leftover space must not squeeze a title below its strip")
+
+        let tight = EdgeTitleColumn.layout(notes: notes, currentID: "a",
+                                           height: DeckGeom.pitchMin * 2, enabled: true)
+        check(tight.scrolls && tight.slots.map(\.height) == notes.map {
+            EdgeTitleColumn.stripHeight(for: $0.title)
+        }, "titles that do not fit keep their own strips and scroll")
+        check(tight.slots.map(\.highlighted) == [true, false, false],
+              "the open note stays highlighted while the column scrolls")
+
+        let missing = EdgeTitleColumn.layout(notes: notes, currentID: "gone",
+                                             height: roomy, enabled: true)
+        check(missing.slots.allSatisfy { !$0.highlighted },
+              "a note that is not in the column is not highlighted")
+
+        let alone = EdgeTitleColumn.layout(
+            notes: [EdgeTitleNote(id: "a", title: String(repeating: "Long ", count: 40))],
+            currentID: "a", height: roomy, enabled: true)
+        check(alone.slots.count == 1 && !alone.scrolls
+              && abs(alone.slots[0].height - roomy) < 0.01
+              && alone.slots[0].highlighted,
+              "one long title still fills the column")
+    }
+
+    private static func testHideEdgeTabsWhileDocked() {
+        let deck = DeckModel()
+        deck.hideEdgeTabs = false
+        deck.state = .expanded("a")
+        check(!deck.edgeTabsHidden, "edge tabs stay while the preference is off")
+        check(deck.showsEdgeColumn(panelTallerThanStack: false, showsActions: false),
+              "the column stays while tab cards are showing")
+
+        deck.hideEdgeTabs = true
+        deck.state = .rest
+        check(!deck.edgeTabsHidden, "edge tabs stay while the deck is at rest")
+        check(!deck.showsEdgeColumn(panelTallerThanStack: false, showsActions: true),
+              "the column stays down when the fan is closed and the panel is short")
+        deck.state = .fan
+        check(!deck.edgeTabsHidden, "edge tabs stay while the deck is only fanned open")
+
+        deck.state = .expanded("a")
+        check(deck.edgeTabsHidden, "edge tabs hide while a docked note is showing")
+        check(deck.showsEdgeColumn(panelTallerThanStack: false, showsActions: true),
+              "the new-note and settings buttons stay while edge tabs are hidden")
+        check(!deck.showsEdgeColumn(panelTallerThanStack: false, showsActions: false),
+              "the column leaves when edge tabs and action buttons are both hidden")
+
+        deck.detachingID = "a"
+        check(!deck.edgeTabsHidden, "edge tabs return as soon as the note is pulled off the edge")
+        check(deck.showsEdgeColumn(panelTallerThanStack: false, showsActions: false),
+              "pulling the note off the edge brings the tab column back")
+
+        deck.detachingID = nil
+        check(deck.edgeTabsHidden, "edge tabs hide again once the note is docked")
     }
 
     private struct LegacyStickyNote: Codable {
@@ -601,6 +692,57 @@ struct EditorStyleEngineTests {
         check(!note.hasCustomTitle, "cleared title should not be marked as custom")
         check(note.displayTitle == "First line of body", "clearing title must restore auto-derived title")
         check(note.preview == "Second line", "clearing title must restore preview skipping first line")
+    }
+
+    private static func testOrderedListIndentation() {
+        let tv1 = makeTaskTextView("1. First\n2. ")
+        tv1.setSelectedRange(NSRange(location: (tv1.string as NSString).length, length: 0))
+        tv1.insertTab(nil)
+        check(tv1.string == "1. First\n  1.1. ", "Tab on '2. ' under '1.' should become '  1.1. ', got '\(tv1.string)'")
+
+        tv1.insertBacktab(nil)
+        check(tv1.string == "1. First\n2. ", "Shift+Tab on '  1.1. ' should revert to '2. ', got '\(tv1.string)'")
+
+        let tv2 = makeTaskTextView("1. First\n2. Second\n3. ")
+        tv2.setSelectedRange(NSRange(location: (tv2.string as NSString).length, length: 0))
+        tv2.insertTab(nil)
+        check(tv2.string == "1. First\n2. Second\n  2.1. ", "Tab on '3. ' under '2.' should become '  2.1. ', got '\(tv2.string)'")
+
+        let tv3 = makeTaskTextView("1. First\n  1.1. Sub 1\n  1.2. ")
+        tv3.setSelectedRange(NSRange(location: (tv3.string as NSString).length, length: 0))
+        tv3.insertTab(nil)
+        check(tv3.string == "1. First\n  1.1. Sub 1\n    1.1.1. ", "Tab on '  1.2. ' under '1.1.' should become '    1.1.1. ', got '\(tv3.string)'")
+
+        let tv4 = makeTaskTextView("1. First\n  1.1. Sub 1\n  1.2. Sub 2\n  1.3. ")
+        tv4.setSelectedRange(NSRange(location: (tv4.string as NSString).length, length: 0))
+        tv4.insertTab(nil)
+        check(tv4.string == "1. First\n  1.1. Sub 1\n  1.2. Sub 2\n    1.2.1. ", "Tab on '  1.3. ' under '1.2.' should become '    1.2.1. ', got '\(tv4.string)'")
+
+        let tv5 = makeTaskTextView("1. First\n  1.1. Sub 1\n  1.2. Sub 2\n    1.2.1. Deep\n    1.2.2. ")
+        tv5.setSelectedRange(NSRange(location: (tv5.string as NSString).length, length: 0))
+        tv5.insertBacktab(nil)
+        check(tv5.string == "1. First\n  1.1. Sub 1\n  1.2. Sub 2\n    1.2.1. Deep\n  1.3. ", "Shift+Tab on '    1.2.2. ' should revert to '  1.3. ', got '\(tv5.string)'")
+
+        let tv6 = makeTaskTextView("1. First")
+        tv6.setSelectedRange(NSRange(location: (tv6.string as NSString).length, length: 0))
+        tv6.insertNewline(nil)
+        check(tv6.string == "1. First\n2. ", "Newline after '1. First' should produce '2. ', got '\(tv6.string)'")
+        tv6.insertTab(nil)
+        check(tv6.string == "1. First\n  1.1. ", "Tab on '2. ' after newline should become '  1.1. ', got '\(tv6.string)'")
+
+        let tv7 = makeTaskTextView("Plain text")
+        tv7.setSelectedRange(NSRange(location: (tv7.string as NSString).length, length: 0))
+        tv7.insertTab(nil)
+        check(tv7.string == "Plain text  ", "Tab on plain text should insert 2 spaces, got '\(tv7.string)'")
+
+        // Shift+Tab with the caret inside the indent must keep it on that line,
+        // not step back into the one above.
+        let tv8 = makeTaskTextView("abc\n  foo")
+        tv8.setSelectedRange(NSRange(location: 4, length: 0))
+        tv8.insertBacktab(nil)
+        check(tv8.string == "abc\nfoo", "Shift+Tab should outdent '  foo', got '\(tv8.string)'")
+        check(tv8.selectedRange().location == 4,
+              "Shift+Tab caret must stay on its line, got \(tv8.selectedRange().location)")
     }
 
     private static func makeTextView(_ source: String) -> NSTextView {

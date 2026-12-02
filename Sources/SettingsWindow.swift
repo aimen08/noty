@@ -129,6 +129,8 @@ final class SettingsModel: ObservableObject {
     @Published var noteSizeIndex: Int   { didSet { Settings.noteSizeIndex = noteSizeIndex; apply() } }
     @Published var openOnHover: Bool    { didSet { Settings.openOnHover = openOnHover; apply() } }
     @Published var tabPreview: Bool     { didSet { Settings.tabPreview = tabPreview; apply() } }
+    @Published var edgeTitles: Bool     { didSet { Settings.edgeTitleColumn = edgeTitles; apply() } }
+    @Published var hideEdgeTabs: Bool   { didSet { Settings.hideEdgeTabsWhenDocked = hideEdgeTabs; apply() } }
 
     @Published var cloudSync: Bool {
         didSet {
@@ -142,6 +144,7 @@ final class SettingsModel: ObservableObject {
 
     @Published var scNewNote: Shortcut  { didSet { Settings.scNewNote = scNewNote; HotKeys.shared.reload() } }
     @Published var scAllNotes: Shortcut { didSet { Settings.scAllNotes = scAllNotes; HotKeys.shared.reload() } }
+    @Published var scGlobalSearch: Shortcut { didSet { Settings.scGlobalSearch = scGlobalSearch; HotKeys.shared.reload() } }
     @Published var scArchive: Shortcut  { didSet { Settings.scArchive = scArchive; HotKeys.shared.reload() } }
     @Published var scCapture: Shortcut  { didSet { Settings.scCapture = scCapture; HotKeys.shared.reload() } }
     // Handled by the open note itself, so these need no hotkey registration.
@@ -181,9 +184,12 @@ final class SettingsModel: ObservableObject {
         noteSizeIndex = Settings.noteSizeIndex
         openOnHover = Settings.openOnHover
         tabPreview = Settings.tabPreview
+        edgeTitles = Settings.edgeTitleColumn
+        hideEdgeTabs = Settings.hideEdgeTabsWhenDocked
         cloudSync = Settings.cloudSyncEnabled
         scNewNote = Settings.scNewNote
         scAllNotes = Settings.scAllNotes
+        scGlobalSearch = Settings.scGlobalSearch
         scArchive = Settings.scArchive
         scCapture = Settings.scCapture
         scArchiveNote = Settings.scArchiveNote
@@ -275,13 +281,23 @@ final class SettingsModel: ObservableObject {
     func duplicate(of s: Shortcut, ignoring label: String) -> Bool {
         guard s.isSet else { return false }
         let others = [("new", scNewNote), ("all", scAllNotes), ("archive", scArchive),
-                      ("capture", scCapture),
+                      ("capture", scCapture), ("search", scGlobalSearch),
                       ("archiveNote", scArchiveNote), ("close", scClose), ("find", scFind),
                       ("task", scTask), ("pin", scPin), ("colour", scColour),
                       ("delete", scDelete), ("bigger", scBigger), ("smaller", scSmaller)]
-            .filter { $0.0 != label }
+            .filter { $0.0 != label } + Self.fixedShortcuts
         return others.contains { $0.1 == s }
     }
+
+    /// Editor and window shortcuts that cannot be rebound. A custom shortcut
+    /// on one of these would silently lose to it.
+    private static let fixedShortcuts: [(String, Shortcut)] = [
+        ("bold", Shortcut(keyCode: 11, modifiers: 256)),          // ⌘B
+        ("italic", Shortcut(keyCode: 34, modifiers: 256)),        // ⌘I
+        ("strike", Shortcut(keyCode: 7, modifiers: 256 | 512)),   // ⇧⌘X
+        ("emoji", Shortcut(keyCode: 49, modifiers: 256 | 4096)),  // ⌃⌘Space
+        ("fullScreen", Shortcut(keyCode: 3, modifiers: 256 | 4096)), // ⌃⌘F
+    ]
 }
 
 // MARK: - Window
@@ -315,9 +331,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        DispatchQueue.main.async {
-            if LibraryWindow.shared.isOpen == false { NSApp.setActivationPolicy(.accessory) }
-        }
+        AppWindows.didClose(notification)
     }
 }
 
@@ -325,6 +339,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
+    @ObservedObject private var hotKeys = HotKeys.shared
 
     var body: some View {
         // One long scroll made twelve shortcut fields, nine deck controls and the
@@ -352,6 +367,7 @@ struct SettingsView: View {
         Section {
             shortcutRow(L10n.text("shortcut.new_note"), model.scNewNote, "new") { model.scNewNote = $0 }
             shortcutRow(L10n.text("shortcut.all_notes"), model.scAllNotes, "all") { model.scAllNotes = $0 }
+            shortcutRow(L10n.text("search.title"), model.scGlobalSearch, "search") { model.scGlobalSearch = $0 }
             shortcutRow(L10n.text("shortcut.archive_window"), model.scArchive, "archive") { model.scArchive = $0 }
             shortcutRow(L10n.text("shortcut.quick_capture"), model.scCapture, "capture") { model.scCapture = $0 }
         } header: {
@@ -474,6 +490,12 @@ struct SettingsView: View {
             toggleRow(L10n.text("settings.deck.hover_open"),
                       help: L10n.text("settings.deck.hover_open_help"),
                       isOn: $model.openOnHover)
+            toggleRow(L10n.text("settings.deck.edge_titles"),
+                      help: L10n.text("settings.deck.edge_titles_help"),
+                      isOn: $model.edgeTitles)
+            toggleRow(L10n.text("settings.deck.hide_edge_tabs"),
+                      help: L10n.text("settings.deck.hide_edge_tabs_help"),
+                      isOn: $model.hideEdgeTabs)
             toggleRow(L10n.text("menu.show_over_fullscreen"), isOn: $model.overFullScreen)
             toggleRow(L10n.text("settings.deck.one_space"),
                       help: L10n.text("settings.deck.one_space_help"),
@@ -644,6 +666,10 @@ struct SettingsView: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 10)).foregroundStyle(.orange)
                         .help(L10n.text("shortcut.duplicate"))
+                } else if !bare && hotKeys.unavailableShortcuts.contains(value) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10)).foregroundStyle(.orange)
+                        .help(L10n.text("shortcut.unavailable"))
                 }
             }
         }
