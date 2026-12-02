@@ -6,13 +6,13 @@
     <description>Sticky notes that live at the edge of your screen.</description>
     <language>en</language>
     <item>
-      <title>1.9.2</title>
-      <pubDate>Wed, 23 Sep 2026 03:38:21 +0000</pubDate>
-      <sparkle:version>154</sparkle:version>
-      <sparkle:shortVersionString>1.9.2</sparkle:shortVersionString>
+      <title>1.10.0</title>
+      <pubDate>Wed, 02 Dec 2026 07:44:27 +0000</pubDate>
+      <sparkle:version>174</sparkle:version>
+      <sparkle:shortVersionString>1.10.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>Noty 1.9.2</p><ul><li>fix(deck): commit the panel resize and its redraw together</li><li>Release 1.9.1: update appcast</li></ul><p>Answered issues:</p><ul><li><a href="https://github.com/aimen08/noty/issues/43">#43</a> [Mac] Hovering over the side note triggers an oversized full-width expansion animation &mdash; requested by @binbx63</li></ul>]]></description>
-      <enclosure url="https://github.com/aimen08/noty/releases/download/v1.9.2/Noty-intel.dmg" type="application/octet-stream" sparkle:edSignature="DSsFtgHrNM5YMz8m567oHNM5S2A9eZ/1Hi7jJyuWGItZ1F6eoY6oYGke55/6DpiS1W3xxiVsNwlweqPZTpnxBA==" length="2380117" />
+      <description><![CDATA[<p>Noty 1.10.0</p><ul><li><a href="https://github.com/aimen08/noty/pull/47">#47</a> feat: add note organization, text formatting, and global search &mdash; @zhaodeezhu</li><li><a href="https://github.com/aimen08/noty/pull/48">#48</a> Fix floating note window level on focus and list 2-space indentation &mdash; @zwmmm</li><li><a href="https://github.com/aimen08/noty/pull/52">#52</a> Show every note in the docked title column, and hide edge tabs while a note is docked &mdash; @zhangji2</li></ul><p>Answered issues:</p><ul><li><a href="https://github.com/aimen08/noty/issues/45">#45</a> brew cask for installation &mdash; requested by @unsecretised</li></ul>]]></description>
+      <enclosure url="https://github.com/aimen08/noty/releases/download/v1.10.0/Noty-intel.dmg" type="application/octet-stream" sparkle:edSignature="XKMr6JM+sXSooB5gBOEoKTiQXGUNhKc5B1tlk8QWQuHVFNXlGz/GUXooB5z2P/eoLk1VM3O1imIobE4If10FAQ==" length="2578218" />
     </item>
   </channel>
 </rss>
