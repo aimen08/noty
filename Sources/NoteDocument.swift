@@ -54,10 +54,11 @@ enum NoteDocument {
             header.append("\(Key.title): \(singleLine(note.title))")
         }
         // JSON strings preserve punctuation and Unicode in the single-line header.
-        if !note.project.isEmpty {
-            header.append("\(Key.project): \(json(note.project))")
-        }
-        if !note.tags.isEmpty { header.append("\(Key.tags): \(json(note.tags))") }
+        // Written even when empty: Noty 1.9 drops keys it does not know when it
+        // saves a note, so a document *without* them says "written by an older
+        // version", which `CloudSync` must not read as "project and tags cleared".
+        header.append("\(Key.project): \(json(note.project))")
+        header.append("\(Key.tags): \(json(note.tags))")
         if let deleted = note.deletedAt { header.append("\(Key.deleted): \(stamp.string(from: deleted))") }
         return fence + "\n"
             + header.joined(separator: "\n") + "\n"
@@ -83,6 +84,10 @@ enum NoteDocument {
         /// on a phone that Noty has never seen. The caller gives it an id and
         /// writes the file back with one.
         var hasIdentity: Bool
+        /// False when the header has neither `project` nor `tags` — a document
+        /// last saved by a Noty that predates them, which says nothing about
+        /// what the note's project and tags should be.
+        var declaresOrganization = false
     }
 
     /// `fallbackTitle` is used only when the file can supply no title at all —
@@ -90,6 +95,7 @@ enum NoteDocument {
     static func parse(_ text: String, fallbackTitle: String) -> Parsed {
         var note = Note()
         var hasIdentity = false
+        var declaresOrganization = false
         var body = text
 
         if let (fields, rest) = splitHeader(text) {
@@ -108,8 +114,10 @@ enum NoteDocument {
                 case Key.direction: note.textDirection = NoteTextDirection(rawValue: value) ?? .automatic
                 case Key.title:     note.title = value
                 case Key.project:
+                    declaresOrganization = true
                     note.project = (try? JSONDecoder().decode(String.self, from: Data(value.utf8))) ?? value
                 case Key.tags:
+                    declaresOrganization = true
                     note.tags = Note.normalizedTags((try? JSONDecoder().decode([String].self, from: Data(value.utf8))) ?? [])
                 case Key.deleted: note.deletedAt = stamp.date(from: value)
                 default: break
@@ -121,7 +129,8 @@ enum NoteDocument {
         if !note.hasCustomTitle && Note.derivedTitle(from: note.body).isEmpty {
             note.title = fallbackTitle
         }
-        return Parsed(note: note, hasIdentity: hasIdentity)
+        return Parsed(note: note, hasIdentity: hasIdentity,
+                      declaresOrganization: declaresOrganization)
     }
 
     /// Header fields and the remaining body, or nil when there is no header.

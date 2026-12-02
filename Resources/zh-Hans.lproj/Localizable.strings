@@ -273,6 +273,7 @@
 "organize.float" = "独立悬浮打开";
 "organize.actions" = "批量操作";
 "organize.trash" = "移入回收站";
+"organize.trash_retention" = "回收站中的便笺会在 30 天后永久删除。";
 "organize.search" = "搜索标题、正文、项目、标签";
 "organize.all_projects" = "所有项目";
 "organize.no_project" = "未分组";

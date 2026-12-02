@@ -36,7 +36,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 /// Thin UserDefaults wrapper for the handful of togglable preferences.
 enum Settings {
     private static let d: UserDefaults = {
-        if let path = ProcessInfo.processInfo.environment["NOTY_DATA_DIR"] {
+        if let path = Paths.isolatedDataDir {
             return UserDefaults(suiteName: "app.noty.isolated." + URL(fileURLWithPath: path).lastPathComponent) ?? .standard
         }
         return .standard

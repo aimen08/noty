@@ -8,6 +8,12 @@ struct EditorStyleEngineTests {
     private static var failures = 0
 
     static func main() {
+        // The suite creates notes, images and preferences through the app's
+        // own stores. Without an isolated directory those are the real ones.
+        guard Paths.isolatedDataDir != nil else {
+            print("EditorStyleEngineTests: refusing to run without NOTY_DATA_DIR — run ./scripts/test-editor.sh")
+            exit(2)
+        }
         testSingleCharacterScope()
         testNewlineBoundaries()
         testDistantRangesStayDisjoint()

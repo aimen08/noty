@@ -273,6 +273,7 @@
 "organize.float" = "Open floating notes";
 "organize.actions" = "Actions";
 "organize.trash" = "Move to Trash";
+"organize.trash_retention" = "Notes in Trash are deleted after 30 days.";
 "organize.search" = "Search title, content, project, tags";
 "organize.all_projects" = "All projects";
 "organize.no_project" = "No project";

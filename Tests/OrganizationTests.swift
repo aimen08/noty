@@ -106,6 +106,44 @@ enum OrganizationTests {
         store.delete(id: picture.id)
         check(ImageStore.data(id: imageID) != nil, "moving a picture to trash must retain image data")
         check(store.restore(ids: [picture.id]), "trashed picture must restore")
+
+        // Emptying Trash removes only what the purged notes owned.
+        let unrelated = ImageStore.save(data: ImageStore.data(id: imageID)!, ext: "png")!
+        defer { ImageStore.delete(ids: [unrelated]) }
+        store.delete(id: picture.id)
+        check(store.permanentlyDelete(ids: [picture.id]), "trashed picture must purge")
+        check(ImageStore.data(id: imageID) == nil, "purging must remove the note's own image")
+        check(ImageStore.data(id: unrelated) != nil,
+              "purging must not sweep images no note references yet (a cut waiting to be pasted)")
+
+        // Legacy documents say nothing about project and tags.
+        var organized = Note(title: "Plan", body: "Body", project: "Noty", tags: ["a"])
+        let full = NoteDocument.render(organized)
+        check(NoteDocument.parse(full, fallbackTitle: "").declaresOrganization, "new documents must declare organization")
+        let legacyDoc = full.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("project:") && !$0.hasPrefix("tags:") }.joined(separator: "\n")
+        check(!NoteDocument.parse(legacyDoc, fallbackTitle: "").declaresOrganization,
+              "a document from an older version must not declare organization")
+        organized.project = ""; organized.tags = []
+        check(NoteDocument.parse(NoteDocument.render(organized), fallbackTitle: "").declaresOrganization,
+              "cleared project and tags must still be written, so a clear is not mistaken for an old document")
+
+        // A note that was already in Trash when the backup was taken must not
+        // arrive as a tombstone for a live note elsewhere.
+        let tombstone = Note(id: "backup-tomb", body: "Deleted before the backup", deletedAt: Date())
+        check(store.importNotes([tombstone]).added == 1, "a trashed note in a backup must import")
+        check(store.notes.contains { $0.body == tombstone.body && $0.isTrashed && $0.id != tombstone.id },
+              "an imported trashed note must take a new identity")
+
+        // Trash empties itself after the retention period, and only then.
+        let aged = Note(body: "Trashed long ago", deletedAt: Date().addingTimeInterval(-NoteStore.trashRetention - 3600))
+        let recent = Note(body: "Trashed yesterday", deletedAt: Date().addingTimeInterval(-86_400))
+        let alive = Note(body: "Still here")
+        try db.transaction(upserting: [aged, recent, alive])
+        let relaunched = NoteStore(store: db, seedWelcome: false, onError: { _ in })
+        check(relaunched.note(id: aged.id) == nil, "trash older than the retention period must be purged at launch")
+        check(relaunched.note(id: recent.id)?.isTrashed == true && relaunched.note(id: alive.id) != nil,
+              "recent trash and living notes must survive the launch purge")
     }
 
     private static func trashSync(_ check: (Bool, String) -> Void) {
@@ -120,6 +158,31 @@ enum OrganizationTests {
         var restored = trashed; restored.deletedAt = nil
         check(SyncPlan.actions(notes: [restored], remote: [], unresolved: [], index: index)
               == [.push(noteID: restored.id, existingFileName: nil)], "restoring trash must make a note syncable again")
+
+        // Restored on another Mac after it was trashed here: the newer document
+        // wins, or two Macs re-trash each other's restore forever.
+        let trashedAt = Date(timeIntervalSince1970: 2_000)
+        let tomb = Note(id: "bounce", body: "Original", deletedAt: trashedAt)
+        let later = trashedAt.addingTimeInterval(60)
+        let restoredElsewhere = SyncPlan.RemoteFile(fileName: "Bounce.md", noteID: tomb.id,
+                                                    declaredModified: later, fileModified: later)
+        check(SyncPlan.actions(notes: [tomb], remote: [restoredElsewhere], unresolved: [], index: CloudSyncIndex())
+              == [.pull(fileName: "Bounce.md")], "a document newer than the trash must be pulled, restoring the note")
+        var synced = CloudSyncIndex()
+        synced.record(noteID: tomb.id, fileName: "Bounce.md", noteModified: later, fileModified: later)
+        check(SyncPlan.actions(notes: [tomb], remote: [restoredElsewhere], unresolved: [], index: synced)
+              == [.deleteRemote(fileName: "Bounce.md")], "a document unchanged since the last sync must still be deleted")
+        let stale = SyncPlan.RemoteFile(fileName: "Bounce.md", noteID: tomb.id,
+                                        declaredModified: trashedAt.addingTimeInterval(-60),
+                                        fileModified: trashedAt.addingTimeInterval(-60))
+        check(SyncPlan.actions(notes: [tomb], remote: [stale], unresolved: [], index: CloudSyncIndex())
+              == [.deleteRemote(fileName: "Bounce.md")], "a document older than the trash must be deleted")
+        check(SyncPlan.actions(notes: [tomb], remote: [], unresolved: [], index: synced)
+              == [.forget(noteID: tomb.id)], "trash with no document left must drop its index entry")
+        var back = tomb; back.deletedAt = nil
+        var forgotten = synced; forgotten.forget(noteID: tomb.id)
+        check(SyncPlan.actions(notes: [back], remote: [], unresolved: [], index: forgotten)
+              == [.push(noteID: tomb.id, existingFileName: nil)], "after forgetting, a restore must push, not re-trash")
     }
 
     private static func floatingWindows(_ check: (Bool, String) -> Void) {
@@ -209,19 +272,44 @@ enum OrganizationTests {
         guard let name = folder.files.keys.first else { check(false, "initial sync must write a note"); return }
         let mirrored = NoteDocument.parse(folder.files[name]!, fallbackTitle: "").note
         check(mirrored.project == "Shared project" && mirrored.tags == ["tag"], "sync must carry organization metadata")
-        // A phone edit arrives at the same time as a local move to Trash.
+        // A phone edit made before a local move to Trash, arriving after it:
+        // the trash is newer, so the document goes — the edit survives in Conflicts.
         var remote = mirrored; remote.body = "Remote edit that must not vanish"
         folder.files[name] = NoteDocument.render(remote)
-        folder.dates[name] = Date().addingTimeInterval(10)
+        folder.dates[name] = Date().addingTimeInterval(-10)
         store.delete(id: note.id)
         sync.syncNow()
         check(folder.files.isEmpty && folder.conflicts.values.contains(where: { $0.contains(remote.body) }),
-                  "deleting remotely must keep a concurrent phone edit in Conflicts")
+                  "deleting remotely must keep an earlier phone edit in Conflicts")
         sync.syncNow()
         check(folder.files.isEmpty && store.trash.count == 1, "next sync must not republish trash")
         store.restore(ids: [note.id])
         sync.syncNow()
         check(folder.files.count == 1 && store.active.count == 1, "restoring must republish the note")
+
+        // Edited on the phone *after* the move to Trash: the newer intent wins
+        // and the note comes back with the edit, organization intact.
+        guard let current = folder.files.keys.first else { check(false, "restore must write a file"); return }
+        store.delete(id: note.id)
+        var later = NoteDocument.parse(folder.files[current]!, fallbackTitle: "").note
+        later.body = "Edited on the phone after the trash"
+        folder.files[current] = NoteDocument.render(later)
+        folder.dates[current] = Date().addingTimeInterval(10)
+        sync.syncNow()
+        check(store.note(id: note.id).map { !$0.isTrashed && $0.body == later.body } == true
+              && folder.files.count == 1,
+              "a document edited after the trash must bring the note back")
+
+        // A document last saved by Noty 1.9, which drops project and tags,
+        // must not wipe them here.
+        let legacy = folder.files[current]!.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("project:") && !$0.hasPrefix("tags:") }
+            .joined(separator: "\n").replacingOccurrences(of: later.body, with: "Edited on 1.9")
+        folder.files[current] = legacy
+        folder.dates[current] = Date().addingTimeInterval(20)
+        sync.syncNow()
+        check(store.note(id: note.id).map { $0.body == "Edited on 1.9" && $0.project == "Shared project" && $0.tags == ["tag"] } == true,
+              "pulling a document from an older version must keep project and tags")
         folder.files.removeAll(); folder.dates.removeAll()
         sync.syncNow()
         check(store.trash.count == 1, "a remote deletion must retain a local recoverable copy")

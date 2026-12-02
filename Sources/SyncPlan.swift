@@ -35,6 +35,8 @@ enum SyncPlan {
         case adopt(fileName: String)
         case deleteLocal(noteID: String)
         case deleteRemote(fileName: String)
+        /// Drop the bookkeeping for a note whose document is already gone.
+        case forget(noteID: String)
         case conflict(noteID: String, fileName: String, localWins: Bool)
     }
 
@@ -91,10 +93,27 @@ enum SyncPlan {
 
         for note in notes {
             let known = index.entries[note.id]
-            // A local trash entry is a persistent tombstone even if the sync
-            // index is missing. Never publish it as a fresh note on the next pass.
+            // A local trash entry is a tombstone even if the sync index is
+            // missing: never publish it as a fresh note on the next pass.
+            //
+            // But it is only as current as the moment it was made. A document
+            // that changed after that — restored from Trash or edited on another
+            // Mac — is the newer intent, and pulling it brings the note back.
+            // Deleting it instead would bounce the restore between Macs forever,
+            // each one re-trashing what the other brought back.
             if note.isTrashed {
-                if let file = remoteByID[note.id] { out.append(.deleteRemote(fileName: file.fileName)) }
+                if let file = remoteByID[note.id] {
+                    let changedSinceSync = known.map { file.fileModified > $0.fileModified } ?? true
+                    if changedSinceSync, let trashed = note.deletedAt, file.effectiveModified > trashed {
+                        out.append(.pull(fileName: file.fileName))
+                    } else {
+                        out.append(.deleteRemote(fileName: file.fileName))
+                    }
+                } else if known != nil {
+                    // Gone on both sides. Leaving the entry would make a later
+                    // restore read as "deleted elsewhere" and trash it again.
+                    out.append(.forget(noteID: note.id))
+                }
                 continue
             }
             guard let file = remoteByID[note.id] else {

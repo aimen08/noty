@@ -82,6 +82,9 @@ struct LibraryView: View {
                 Label(L10n.text("organize.spread"), systemImage: "square.grid.2x2")
             }.disabled(inTrash || filtered.isEmpty)
             Spacer()
+            if inTrash && selected.isEmpty {
+                Text(L10n.text("organize.trash_retention")).foregroundStyle(.secondary)
+            }
             if !selected.isEmpty {
                 Text(L10n.format("organize.selected", selected.count)).foregroundStyle(.secondary)
                 if inTrash {

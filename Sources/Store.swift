@@ -126,7 +126,8 @@ final class Store {
             n.textDirection = rawDirection.flatMap(NoteTextDirection.init(rawValue:)) ?? .automatic
             n.project = sqlite3_column_text(st, 10).map { String(cString: $0) } ?? ""
             let tags = sqlite3_column_text(st, 11).map { String(cString: $0) } ?? "[]"
-            n.tags = try JSONDecoder().decode([String].self, from: Data(tags.utf8))
+            // One unreadable value must not take the whole store read-only.
+            n.tags = (try? JSONDecoder().decode([String].self, from: Data(tags.utf8))) ?? []
             if sqlite3_column_type(st, 12) != SQLITE_NULL {
                 n.deletedAt = Date(timeIntervalSince1970: sqlite3_column_double(st, 12))
             }

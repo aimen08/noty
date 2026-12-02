@@ -31,6 +31,7 @@ final class NoteStore: ObservableObject {
         self.onError = onError
         do {
             notes = try store.load()
+            purgeExpiredTrash()
             removeOrphanedImages()
             if notes.isEmpty && seedWelcome { seedWelcomeNote() }
         } catch {
@@ -245,12 +246,34 @@ final class NoteStore: ObservableObject {
 
     @discardableResult
     func permanentlyDelete(ids: Set<String>) -> Bool {
-        let removing = Set(trash.filter { ids.contains($0.id) }.map(\.id))
+        let purged = trash.filter { ids.contains($0.id) }
+        let removing = Set(purged.map(\.id))
         guard commit([], removing: removing) else { return false }
         pendingUndoIDs.subtract(removing)
         if pendingUndoIDs.isEmpty { pendingUndo = nil }
-        removeOrphanedImages()
+        // Only the images these notes owned. A full sweep here would also take
+        // an image cut a moment ago to paste elsewhere, or one an undo is about
+        // to put back — the launch sweep is the only one that runs wide.
+        let theirs = Set(purged.flatMap { ImageStore.referencedIDs(in: $0.body) })
+        let stillUsed = Set(notes.flatMap { ImageStore.referencedIDs(in: $0.body) })
+        let orphans = theirs.subtracting(stillUsed)
+        if !orphans.isEmpty { ImageStore.delete(ids: Array(orphans)) }
         return true
+    }
+
+    /// How long a note stays in Trash before it is deleted for good.
+    static let trashRetention: TimeInterval = 30 * 24 * 60 * 60
+
+    /// Trash is a grace period, not an archive: without a limit every deleted
+    /// note — including ones another Mac deleted — would live on in the
+    /// database and in every backup.
+    private func purgeExpiredTrash(now: Date = Date()) {
+        let expired = notes.filter {
+            guard let trashed = $0.deletedAt else { return false }
+            return now.timeIntervalSince(trashed) > Self.trashRetention
+        }
+        guard !expired.isEmpty else { return }
+        permanentlyDelete(ids: Set(expired.map(\.id)))
     }
 
     /// Keep the originals recoverable and publish the merged note atomically.
@@ -332,7 +355,10 @@ final class NoteStore: ObservableObject {
             guard NoteColor.all.indices.contains(n.color) else { result.failed += 1; continue }
             let fingerprint = NoteIdentity.fingerprint(n)
             guard fingerprints.insert(fingerprint).inserted else { result.skipped += 1; continue }
-            if ids.contains(n.id) { n.id = UUID().uuidString }
+            // A note that arrives already in Trash takes a new identity. Under
+            // its old one it is a tombstone for a note that may be alive on
+            // another Mac, and sync would delete that note's document.
+            if ids.contains(n.id) || n.isTrashed { n.id = UUID().uuidString }
             ids.insert(n.id)
             n.order = base; base += 1
             accepted.append(n)

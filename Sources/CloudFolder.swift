@@ -12,7 +12,7 @@ enum CloudFolder {
     static let fileExtension = "md"
 
     static var driveRoot: URL {
-        if ProcessInfo.processInfo.environment["NOTY_DATA_DIR"] != nil {
+        if Paths.isolatedDataDir != nil {
             return Paths.support.appendingPathComponent("Cloud", isDirectory: true)
         }
         return FileManager.default.homeDirectoryForCurrentUser

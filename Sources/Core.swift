@@ -7,9 +7,17 @@ import Darwin
 // MARK: - Paths
 
 enum Paths {
+    /// `NOTY_DATA_DIR`, when set to something: an isolated data directory for
+    /// development and regression tests. Notes, preferences and the sync folder
+    /// all follow it — an empty value counts as unset everywhere, never as
+    /// "isolate some of it".
+    static let isolatedDataDir: String? = {
+        guard let path = ProcessInfo.processInfo.environment["NOTY_DATA_DIR"], !path.isEmpty else { return nil }
+        return path
+    }()
+
     static let support: URL = {
-        // Isolated data directory for development and regression tests.
-        if let path = ProcessInfo.processInfo.environment["NOTY_DATA_DIR"], !path.isEmpty {
+        if let path = isolatedDataDir {
             let url = URL(fileURLWithPath: path, isDirectory: true)
             try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             return url
