@@ -11,9 +11,12 @@ final class FloatingNotes {
     func focus(id: String) { windows[id]?.focus() }
     func applyLevels() { windows.values.forEach { $0.applyLevel() } }
 
+    /// Maximize, not toggle: asked from the deck or the Library, a note that
+    /// is already maximized stays that way. Its own header button toggles.
     func maximize(id: String) {
         open(ids: [id])
-        windows[id]?.toggleMaximize()
+        guard let window = windows[id] else { return }
+        if window.windowState.maximized { window.focus() } else { window.toggleMaximize() }
     }
 
     func fullScreen(id: String) {
@@ -42,9 +45,12 @@ final class FloatingNotes {
 
     func open(ids: [String]) {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
+        // Cascade from the windows already up. Counting them inside the loop
+        // (which adds one per note) stepped by two and stacked every fifth.
+        let existing = windows.count
         for (index, id) in ids.enumerated() {
             if contains(id: id) { focus(id: id); continue }
-            let offset = CGFloat((windows.count + index) % 8) * 28
+            let offset = CGFloat((existing + index) % 8) * 28
             let size = Settings.floatingNoteSize
             let visible = screen.visibleFrame
             let point = NSPoint(x: max(visible.minX, min(visible.maxX - size.width, visible.midX - size.width / 2 + offset)),

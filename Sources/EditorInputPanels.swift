@@ -37,7 +37,15 @@ enum EditorInputPanels {
         return containsInputClick(targetBundleID: target, at: point, windows: visibleWindows())
     }
 
-    static var isVisible: Bool { visibleWindows().contains { isInputHelper($0.bundleID) && $0.alpha > 0 } }
+    /// A candidate window or the character viewer is up. The menu-bar Input
+    /// menu belongs to the same family but is on screen permanently for anyone
+    /// with a second input source — counting it kept search and the deck from
+    /// ever closing on a click elsewhere.
+    static var isVisible: Bool { visibleWindows().contains { isOpenPanel($0.bundleID) && $0.alpha > 0 } }
+
+    static func isOpenPanel(_ bundleID: String) -> Bool {
+        isInputHelper(bundleID) && bundleID != "com.apple.TextInputMenuAgent"
+    }
 
     private static func visibleWindows() -> [Window] {
         // Metadata only: no window images, titles, AX access or extra permission.

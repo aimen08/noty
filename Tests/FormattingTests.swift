@@ -255,5 +255,9 @@ enum FormattingTests {
               "clicks outside the picker must still dismiss an unpinned note")
         check(EditorInputPanels.isInputHelper("com.apple.inputmethod.SCIM"), "Chinese input candidates must be treated as editing UI")
         check(!EditorInputPanels.isInputHelper("com.apple.finder"), "ordinary apps must not be exempted from dismissal")
+        check(EditorInputPanels.isInputHelper("com.apple.TextInputMenuAgent")
+              && !EditorInputPanels.isOpenPanel("com.apple.TextInputMenuAgent"),
+              "the menu-bar Input menu is always on screen: a click on it is editing, but it is never an open panel")
+        check(EditorInputPanels.isOpenPanel("com.apple.CharacterPaletteIM"), "the character viewer is an open panel")
     }
 }

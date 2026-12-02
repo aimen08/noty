@@ -150,7 +150,10 @@ enum Settings {
         set { setShortcut("scAllNotes", newValue) }
     }
     static var scGlobalSearch: Shortcut {
-        get { shortcut("scGlobalSearch", default: Shortcut(keyCode: 3, modifiers: 2048 | 256)) } // ⌥⌘F
+        // Unassigned by default. A global ⌥⌘F would take Find and Replace from
+        // Xcode and VS Code, and the search field from Mail and Safari, the
+        // moment someone updated — set one in Settings.
+        get { shortcut("scGlobalSearch", default: .none) }
         set { setShortcut("scGlobalSearch", newValue) }
     }
     static var scCapture: Shortcut {

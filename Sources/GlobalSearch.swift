@@ -74,6 +74,7 @@ final class GlobalSearch: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NST
     func dismiss() {
         observer = nil
         panel?.orderOut(nil)
+        AppWindows.refresh()
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -115,6 +116,8 @@ final class GlobalSearch: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NST
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("note"))
         table.addTableColumn(column)
         table.headerView = nil
+        // The field keeps focus; Up, Down and Return drive the list from there.
+        table.refusesFirstResponder = true
         table.rowHeight = 78
         table.intercellSpacing = NSSize(width: 0, height: 2)
         table.style = .fullWidth

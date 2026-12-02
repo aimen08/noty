@@ -95,7 +95,6 @@ Accessibility permission is required**:
 | `⌥⌘N` | new note (opens it straight away) |
 | `⇧⌘Space` | quick capture — jot without opening the editor |
 | `⌥⌘A` | All Notes |
-| `⌥⌘F` | global search — type, use ↑/↓, press Return to open a note |
 | `⌥⌘L` | the Archive window |
 
 Inside a note:
@@ -118,13 +117,14 @@ accessory app draws no menu bar.
 
 ## Text formatting
 
-The formatting bar is available in the edge note, All Notes, the note wall and
-floating notes. Select text to apply **bold** (`⌘B`), *italic* (`⌘I`), underline
-(`⌘U`), strikethrough (`⇧⌘X`) or a font size. With no selection, the command
-applies to the current paragraph. Formatting supports undo/redo and survives
-autosave, reopening, sync and `.stickies` backup. It remains visible when
-Markdown preview is disabled. Plain-text export/copy omits formatting markers;
-Markdown export uses inline HTML for these styles. Import uses `⇧⌘I`.
+Formatting is Markdown. Select text and press `⌘B` for **bold**, `⌘I` for
+*italic* or `⇧⌘X` for ~~strikethrough~~ — Noty wraps it in `**`, `*` or `~~`,
+and the same key unwraps it again. Across several lines each line is wrapped
+on its own, after its list, task or heading marker, so lists stay lists. With
+nothing selected you get an empty pair with the cursor inside. All Notes and
+the note wall also have a formatting bar. Because the markers are the text,
+a formatted note reads the same in the synced `.md` files, on a phone and in
+older versions of Noty. Import uses `⇧⌘I`.
 
 The system emoji picker (`⌃⌘Space`) and input-method candidate windows are
 treated as part of editing: choosing a character keeps the edge note open.
@@ -172,12 +172,13 @@ export archives carry them as base64, so a round-trip keeps every picture.
   chips picks the destination — a fresh note, or appended to the end of an
   existing one (`⌘1` for new, `⌘2`… for the tabs); the box's paper colour
   previews where the text will land.
-- **Global Search** (`⌥⌘F`) — summon a compact search box from any app. Search
-  titles, visible text, projects and tags across active and archived notes.
-  With an empty query, browse recently modified notes. Use ↑/↓ and Return,
-  or click a result, to open its independent window; Esc dismisses the box.
-  Results show matching body context without internal style tags. Rebind the
-  shortcut in Settings; unavailable combinations are flagged there.
+- **Global Search** — a compact search box you can summon from any app. Give
+  it a shortcut in Settings → Shortcuts (none is set by default, so it never
+  takes a key another app uses). Search titles, text, projects and tags across
+  active and archived notes; with an empty query, browse recently modified
+  notes. Use ↑/↓ and Return, or click a result, to open its independent
+  window; Esc dismisses the box. Unavailable combinations are flagged in
+  Settings.
 - **All Notes** (`⌥⌘A`) — search active and archived notes together, including
   titles, bodies, projects and tags. Switch to Active, Archive or Trash to narrow
   the search. Multiple search words must all match; project, tag and colour
@@ -193,10 +194,11 @@ export archives carry them as base64, so a round-trip keeps every picture.
   when nothing is selected) as editable cards. Change card width to fit more
   columns and scroll for larger collections. The pill menu also opens a wall of
   active notes. Open individual cards as independent floating windows.
-- **Persistent Trash** — deleted notes and their images remain recoverable across
-  restarts until explicitly permanently deleted. Batch delete can be immediately
-  undone as a group; after the toast disappears, restore from Trash. Permanent
-  deletion requires confirmation and is only available for trashed notes.
+- **Trash** — deleted notes and their images stay recoverable across restarts
+  for 30 days, then are deleted for good. Batch delete can be immediately undone
+  as a group; after the toast disappears, restore from Trash. Permanent deletion
+  requires confirmation and is only available for trashed notes. Restoring a
+  note on one Mac brings it back on your other Macs too.
 - **Bidirectional text** — each note can follow its content automatically or be
   forced left-to-right or right-to-left from the direction menu in its header.
   The choice also applies in the All Notes editor and survives archive exports.
@@ -235,8 +237,10 @@ export archives carry them as base64, so a round-trip keeps every picture.
   off the deck — it becomes a floating sticky wherever you drop it, draggable
   by its header, across displays, and resizable from any edge or corner. It
   remembers the last floating size. Multiple notes can float at once, each with
-  its own editor, position and size. They stay open until explicitly closed or
-  moved to Trash. Unpinned windows can be covered; pinned windows stay on top.
+  its own editor, position and size. An unpinned note you leave alone slides
+  back to the deck after a minute; pin it, maximize it or take it full screen
+  and it stays. Unpinned windows can be covered; pinned windows stay on top.
+  Floating notes never add a Dock icon — only full screen does, while it lasts.
   Opening a floating note again focuses its existing window. *Close all floating
   notes* returns them to the deck without deleting anything. Use the note wall
   for a non-overlapping, scrollable layout of a larger collection.

@@ -212,8 +212,11 @@ enum OrganizationTests {
             check(Settings.floatingNoteSize == defaultSize,
                   "maximizing must not overwrite the preferred size of new notes")
             windows.maximize(id: a.id)
+            check(first.frame == screen.visibleFrame && windows.noteIDs.count == 2,
+                  "asking to maximize a maximized note must leave it maximized, not restore it")
+            first.zoom(nil)
             check(first.frame == original && windows.noteIDs.count == 2,
-                  "maximizing again must restore the same note's original frame without duplication")
+                  "the window's own zoom must restore the same note's original frame without duplication")
             first.performClose(nil)
             check(windows.noteIDs == [b.id] && store.note(id: a.id)?.isTrashed == false,
                   "the native close button must release only its window, without deleting the note")

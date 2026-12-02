@@ -458,8 +458,11 @@ final class DeckController: NSObject {
     func collapse() {
         model.openedTop = nil
         if model.state.expandedID != nil {
+            let hadFocus = panel.isKeyWindow
             setState(.fan)
-            NSApp.deactivate()
+            // Only hand focus back when the deck had it. A note opened from
+            // search, the Library or the wall may be the window being typed in.
+            if hadFocus { NSApp.deactivate() }
             // If the pointer is already away from the edge, the deck follows it
             // shut on the next poll rather than hanging around.
         } else {
@@ -501,8 +504,9 @@ final class DeckController: NSObject {
     /// Dismiss the whole deck, note and tabs together.
     func dismiss() {
         let wasExpanded = model.state.expandedID != nil
+        let hadFocus = panel.isKeyWindow
         setState(restingState)
-        if wasExpanded { NSApp.deactivate() }
+        if wasExpanded && hadFocus { NSApp.deactivate() }
     }
 
     func collapseToRest() { setState(restingState) }

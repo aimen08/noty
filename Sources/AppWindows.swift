@@ -21,6 +21,7 @@ enum AppWindows {
     private static func needsDock(_ window: NSWindow) -> Bool {
         guard window.styleMask.contains(.titled) else { return false }
         if window is FloatingPanel { return window.styleMask.contains(.fullScreen) }
-        return true
+        // The search panel is titled too, but it is a panel, not a workspace.
+        return window.canBecomeMain
     }
 }

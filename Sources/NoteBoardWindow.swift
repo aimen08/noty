@@ -113,7 +113,7 @@ private struct NoteBoardCard: View {
                          ink: NSColor(note.palette.ink), bridge: bridge, autofocus: false,
                          fontSize: Settings.noteFontSize, markdownEnabled: Settings.markdownStyling,
                          textDirection: note.textDirection,
-                         styleToken: "\(note.color)|\(Settings.noteFontName)|\(Settings.markdownStyling)")
+                         styleToken: "\(note.color)|\(Settings.noteFontSize)|\(Settings.noteFontName)|\(Settings.markdownStyling)")
         }
         .foregroundStyle(note.palette.ink)
         .background(note.palette.paper)

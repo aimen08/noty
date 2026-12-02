@@ -285,9 +285,19 @@ final class SettingsModel: ObservableObject {
                       ("archiveNote", scArchiveNote), ("close", scClose), ("find", scFind),
                       ("task", scTask), ("pin", scPin), ("colour", scColour),
                       ("delete", scDelete), ("bigger", scBigger), ("smaller", scSmaller)]
-            .filter { $0.0 != label }
+            .filter { $0.0 != label } + Self.fixedShortcuts
         return others.contains { $0.1 == s }
     }
+
+    /// Editor and window shortcuts that cannot be rebound. A custom shortcut
+    /// on one of these would silently lose to it.
+    private static let fixedShortcuts: [(String, Shortcut)] = [
+        ("bold", Shortcut(keyCode: 11, modifiers: 256)),          // ⌘B
+        ("italic", Shortcut(keyCode: 34, modifiers: 256)),        // ⌘I
+        ("strike", Shortcut(keyCode: 7, modifiers: 256 | 512)),   // ⇧⌘X
+        ("emoji", Shortcut(keyCode: 49, modifiers: 256 | 4096)),  // ⌃⌘Space
+        ("fullScreen", Shortcut(keyCode: 3, modifiers: 256 | 4096)), // ⌃⌘F
+    ]
 }
 
 // MARK: - Window

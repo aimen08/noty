@@ -23,6 +23,7 @@ final class FloatingNote: NSObject, NSWindowDelegate {
     private var keyMonitor: Any?
     private var idleTimer: Timer?
     private var lastActivity = Date()
+    private var transitionAttempt = 0
 
     var isShowing: Bool { noteID != nil }
 
@@ -130,11 +131,25 @@ final class FloatingNote: NSObject, NSWindowDelegate {
         windowState.transitioning = true
         panel.level = .normal
         panel.collectionBehavior = [.fullScreenPrimary]
+        // AppKit can ignore the request outright — mid-deminiaturize, or while
+        // another window is changing Spaces — and then sends no will, did or
+        // fail callback at all. Without one the note would stay "transitioning"
+        // for good: no closing it, no Esc, every header button disabled. A
+        // will-callback bumps the counter, which stands this watchdog down.
+        transitionAttempt += 1
+        let attempt = transitionAttempt
         panel.toggleNativeFullScreen()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, let panel = self.panel, attempt == self.transitionAttempt,
+                  self.windowState.transitioning else { return }
+            self.windowState.fullScreen = panel.styleMask.contains(.fullScreen)
+            self.finishFullScreenTransition()
+        }
     }
 
     func windowWillEnterFullScreen(_ notification: Notification) {
         windowState.transitioning = true
+        transitionAttempt += 1      // a real transition: its did/fail callback ends it
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) {
@@ -144,6 +159,7 @@ final class FloatingNote: NSObject, NSWindowDelegate {
 
     func windowWillExitFullScreen(_ notification: Notification) {
         windowState.transitioning = true
+        transitionAttempt += 1
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
