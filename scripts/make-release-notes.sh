@@ -154,8 +154,8 @@ else:
         ["git", "log", "--no-merges", "--pretty=%s"] +
         ([f"{prev}..HEAD"] if prev else ["HEAD"]),
         capture_output=True, text=True).stdout.splitlines()
-        # The workflow's own appcast commit is bookkeeping, not a change.
-        if s.strip() and not re.match(r"Release \d+(\.\d+)+: update appcast", s)]
+        # The workflow's appcast commit and chores are bookkeeping, not changes.
+        if s.strip() and not re.match(r"Release \d+(\.\d+)+: update appcast|chore(\(.*?\))?:", s)]
     if subjects:
         md.append("## Changes\n")
         for s in subjects[:40]:
