@@ -267,6 +267,26 @@ enum Settings {
         set { d.set(newValue, forKey: "openOnHover") }
     }
 
+    /// Clicking a tab — or ⌥⌘N, a link, a relaunch — opens the note as its own
+    /// window instead of beside the deck (issue #21). Off by default.
+    static var openNotesFloating: Bool {
+        get { d.object(forKey: "openNotesFloating") as? Bool ?? false }
+        set { d.set(newValue, forKey: "openNotesFloating") }
+    }
+
+    /// An unpinned floating note left alone slides back to the deck. On by
+    /// default; off keeps floating notes where they were put until closed.
+    static var tuckIdleFloatingNotes: Bool {
+        get { d.object(forKey: "tuckIdleFloatingNotes") as? Bool ?? true }
+        set { d.set(newValue, forKey: "tuckIdleFloatingNotes") }
+    }
+
+    /// Where each note's floating window was last left, keyed by note id.
+    static var floatingFrames: [String: String] {
+        get { d.dictionary(forKey: "floatingFrames") as? [String: String] ?? [:] }
+        set { d.set(newValue, forKey: "floatingFrames") }
+    }
+
     /// How long the pointer must rest on a tab before it opens, so sweeping past
     /// the deck does not open every note in turn.
     static let openOnHoverDelay: TimeInterval = 0.4

@@ -228,6 +228,45 @@ enum OrganizationTests {
                   "closing one floating note must save it and leave the other open")
         windows.closeAll()
         check(windows.noteIDs.isEmpty, "close all must release every note window")
+
+        // Issue #21: a note reopens where it was left; idle tuck can be turned off.
+        let titleA = store.note(id: a.id)?.displayTitle ?? ""
+        windows.open(ids: [a.id])
+        if let window = NSApp.windows.first(where: { $0.title == titleA && $0.isVisible }),
+           let visible = window.screen?.visibleFrame {
+            let spot = NSRect(x: visible.minX + 40, y: visible.minY + 50, width: 330, height: 260)
+            window.setFrame(spot, display: false)
+            windows.close(id: a.id)
+            windows.open(ids: [a.id])
+            let reopened = NSApp.windows.first(where: { $0.title == titleA && $0.isVisible })
+            check(reopened?.frame == spot, "a floating note must reopen where it was last left")
+            windows.maximize(id: a.id)
+            windows.rememberAll()
+            check(FloatingNotes.rememberedFrame(for: a.id) == spot,
+                  "a maximized note must remember its own frame, not the whole screen")
+            windows.closeAll()
+            check(FloatingNotes.rememberedFrame(for: a.id) == spot,
+                  "closing a maximized note must keep the frame it restores to")
+        } else { check(false, "a reopened floating note must be discoverable") }
+        FloatingNotes.remember(NSRect(x: -90_000, y: -90_000, width: 330, height: 260), for: b.id)
+        check(FloatingNotes.rememberedFrame(for: b.id) == nil,
+              "a spot on a display that is gone must fall back to the default placement")
+        windows.open(ids: [b.id])
+        check(NSApp.windows.contains { $0.title == b.displayTitle && $0.isVisible && $0.frame.minX > -50_000 },
+              "a note last left off-screen must open on a connected screen")
+        windows.closeAll()
+
+        check(Settings.tuckIdleFloatingNotes && !Settings.openNotesFloating,
+              "floating notes must keep today's behaviour by default")
+        let beyond = Settings.noteIdleTimeout + 1
+        check(FloatingNote.shouldTuck(idleFor: beyond, inUse: false), "an idle unused note must tuck by default")
+        check(!FloatingNote.shouldTuck(idleFor: beyond, inUse: true), "a note in use must never tuck")
+        check(!FloatingNote.shouldTuck(idleFor: 5, inUse: false), "a note must not tuck before the timeout")
+        Settings.tuckIdleFloatingNotes = false
+        check(!FloatingNote.shouldTuck(idleFor: beyond * 100, inUse: false),
+              "with idle tuck off, floating notes must stay where they were put")
+        Settings.tuckIdleFloatingNotes = true
+
         store.trash(ids: [a.id, b.id]); store.permanentlyDelete(ids: [a.id, b.id])
     }
 

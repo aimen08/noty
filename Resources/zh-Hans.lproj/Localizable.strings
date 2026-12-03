@@ -168,6 +168,11 @@
 "settings.notes.font" = "字体";
 "settings.notes.font_size_value" = "%.1f 点";
 "settings.notes.markdown" = "输入时显示 Markdown 样式";
+"settings.floating.caption" = "悬浮便签";
+"settings.floating.open" = "以悬浮窗口打开便笺";
+"settings.floating.open_help" = "点按标签时，便笺会在独立窗口中打开，可随意移动和调整大小，而不是贴在便笺栏旁。每张便笺都会在上次离开的位置重新打开。默认关闭。";
+"settings.floating.tuck" = "闲置的悬浮便签自动收回便笺栏";
+"settings.floating.tuck_help" = "未固定的悬浮便签闲置一分钟后会回到便笺栏。关闭此项后，悬浮便签会一直留在原位，直到你将其关闭。默认开启。";
 "settings.notes.markdown_help" = "支持 **粗体**、*斜体*、`代码`、~~删除线~~、# 标题、> 引用和 [链接](url)；按住 ⌘ 点按可打开链接。文本仍以纯文本保存，只改变显示效果。";
 "settings.notes.note_size" = "便笺大小";
 "settings.notes.tab" = "便笺";

@@ -24,14 +24,14 @@ final class FloatingNotes {
         windows[id]?.enterFullScreen()
     }
 
-    func present(id: String, under point: NSPoint, grabOffset: NSPoint) {
+    func present(id: String, under point: NSPoint, grabOffset: NSPoint, frame: NSRect? = nil) {
         guard let note = NoteStore.shared.note(id: id), !note.isTrashed else { return }
         if let existing = windows[id] { existing.focus(); return }
         let controller = FloatingNote()
         controller.onClose = { [weak self] in self?.windows.removeValue(forKey: id) }
         windows[id] = controller
         draggingID = id
-        controller.present(id: id, under: point, grabOffset: grabOffset)
+        controller.present(id: id, under: point, grabOffset: grabOffset, frame: frame)
     }
 
     func dragTo(_ point: NSPoint) {
@@ -50,6 +50,12 @@ final class FloatingNotes {
         let existing = windows.count
         for (index, id) in ids.enumerated() {
             if contains(id: id) { focus(id: id); continue }
+            // Back where it was last left, when that spot is still on a screen.
+            if let frame = Self.rememberedFrame(for: id) {
+                present(id: id, under: frame.origin, grabOffset: .zero, frame: frame)
+                endDrag(cancelled: false)
+                continue
+            }
             let offset = CGFloat((existing + index) % 8) * 28
             let size = Settings.floatingNoteSize
             let visible = screen.visibleFrame
@@ -62,4 +68,32 @@ final class FloatingNotes {
 
     func close(id: String) { windows[id]?.tuck(animated: false) }
     func closeAll() { Array(windows.values).forEach { $0.tuck(animated: false) } }
+
+    // MARK: Where each note was left
+
+    /// Quitting closes nothing, so record every open note's spot on the way out.
+    func rememberAll() {
+        for (id, window) in windows { window.restingFrame.map { Self.remember($0, for: id) } }
+    }
+
+    static func remember(_ frame: NSRect, for id: String) {
+        // Prune notes that no longer exist while we are here.
+        let known = Set(NoteStore.shared.notes.map(\.id))
+        var frames = Settings.floatingFrames.filter { known.contains($0.key) }
+        frames[id] = NSStringFromRect(frame)
+        Settings.floatingFrames = frames
+    }
+
+    /// The note's last spot, if enough of it is still on a connected screen
+    /// to grab — a display may have been unplugged since.
+    static func rememberedFrame(for id: String) -> NSRect? {
+        guard let saved = Settings.floatingFrames[id] else { return nil }
+        let frame = NSRectFromString(saved)
+        guard frame.width >= 200, frame.height >= 150,
+              NSScreen.screens.contains(where: {
+                  let visible = $0.visibleFrame.intersection(frame)
+                  return visible.width >= 80 && visible.height >= 60
+              }) else { return nil }
+        return frame
+    }
 }

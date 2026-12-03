@@ -46,7 +46,7 @@ final class DeckModel: ObservableObject {
     @Published var fontSize: Double = Settings.noteFontSize
     @Published var markdown: Bool = Settings.markdownStyling
     @Published var noteSize = Settings.noteSize
-    @Published var openOnHover: Bool = Settings.openOnHover
+    @Published var openOnHover: Bool = Settings.openOnHover && !Settings.openNotesFloating
     @Published var tabPreview: Bool = Settings.tabPreview
     @Published var edgeTitles: Bool = Settings.edgeTitleColumn
     @Published var hideEdgeTabs: Bool = Settings.hideEdgeTabsWhenDocked
@@ -89,7 +89,8 @@ final class DeckModel: ObservableObject {
         fontSize = Settings.noteFontSize
         markdown = Settings.markdownStyling
         noteSize = Settings.noteSize
-        openOnHover = Settings.openOnHover
+        // A hover sweep would open a window for every tab it crossed.
+        openOnHover = Settings.openOnHover && !Settings.openNotesFloating
         tabPreview = Settings.tabPreview
         edgeTitles = Settings.edgeTitleColumn
         hideEdgeTabs = Settings.hideEdgeTabsWhenDocked
@@ -440,10 +441,10 @@ final class DeckController: NSObject {
     func expand(_ id: String) {
         noteActivity()
         // Already floating somewhere on the screen — focus it there instead of
-        // opening the same body in two editors.
-        if FloatingNotes.shared.contains(id: id) {
-            NSLog("Noty: expand \(id.prefix(6)) routed to floating note")
-            FloatingNotes.shared.focus(id: id); return
+        // opening the same body in two editors. With floating notes chosen in
+        // Settings, every note opens as its own window, where it was last left.
+        if FloatingNotes.shared.contains(id: id) || Settings.openNotesFloating {
+            FloatingNotes.shared.open(ids: [id]); return
         }
         model.openedHeight = Settings.noteSize.height
         model.openedTop = nil
