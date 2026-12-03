@@ -237,9 +237,14 @@ export archives carry them as base64, so a round-trip keeps every picture.
   off the deck — it becomes a floating sticky wherever you drop it, draggable
   by its header, across displays, and resizable from any edge or corner. It
   remembers the last floating size. Multiple notes can float at once, each with
-  its own editor, position and size. An unpinned note you leave alone slides
-  back to the deck after a minute; pin it, maximize it or take it full screen
-  and it stays. Unpinned windows can be covered; pinned windows stay on top.
+  its own editor, position and size, and reopens where you last left it. An
+  unpinned note you leave alone slides back to the deck after a minute; pin it,
+  maximize it or take it full screen and it stays. Unpinned windows can be
+  covered; pinned windows stay on top.
+- **Prefer free-floating notes?** Settings → Notes → *Open notes as floating
+  windows* makes every tab click (and `⌥⌘N`) open the note in its own window
+  instead of beside the deck. Turn off *Slide idle floating notes back to the
+  deck* to keep them where you put them until you close them.
   Floating notes never add a Dock icon — only full screen does, while it lasts.
   Opening a floating note again focuses its existing window. *Close all floating
   notes* returns them to the deck without deleting anything. Use the note wall

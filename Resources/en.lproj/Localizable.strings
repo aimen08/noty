@@ -168,6 +168,11 @@
 "settings.notes.font" = "Font";
 "settings.notes.font_size_value" = "%.1f pt";
 "settings.notes.markdown" = "Style Markdown as you type";
+"settings.floating.caption" = "Floating notes";
+"settings.floating.open" = "Open notes as floating windows";
+"settings.floating.open_help" = "Clicking a tab opens the note in its own window, which you can move and resize, instead of beside the deck. Each note reopens where you last left it. Off by default.";
+"settings.floating.tuck" = "Slide idle floating notes back to the deck";
+"settings.floating.tuck_help" = "An unpinned floating note left alone for a minute returns to the deck. Turn this off to keep floating notes where you put them until you close them. On by default.";
 "settings.notes.markdown_help" = "**bold**, *italic*, `code`, ~~struck~~, # headings, > quotes and [links](url), which ⌘-click opens. The text stays plain — only its appearance changes.";
 "settings.notes.note_size" = "Note size";
 "settings.notes.tab" = "Notes";

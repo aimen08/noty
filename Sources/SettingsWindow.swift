@@ -128,6 +128,8 @@ final class SettingsModel: ObservableObject {
     @Published var markdown: Bool       { didSet { Settings.markdownStyling = markdown; apply() } }
     @Published var noteSizeIndex: Int   { didSet { Settings.noteSizeIndex = noteSizeIndex; apply() } }
     @Published var openOnHover: Bool    { didSet { Settings.openOnHover = openOnHover; apply() } }
+    @Published var openFloating: Bool   { didSet { Settings.openNotesFloating = openFloating; apply() } }
+    @Published var tuckIdleFloating: Bool { didSet { Settings.tuckIdleFloatingNotes = tuckIdleFloating } }
     @Published var tabPreview: Bool     { didSet { Settings.tabPreview = tabPreview; apply() } }
     @Published var edgeTitles: Bool     { didSet { Settings.edgeTitleColumn = edgeTitles; apply() } }
     @Published var hideEdgeTabs: Bool   { didSet { Settings.hideEdgeTabsWhenDocked = hideEdgeTabs; apply() } }
@@ -183,6 +185,8 @@ final class SettingsModel: ObservableObject {
         markdown = Settings.markdownStyling
         noteSizeIndex = Settings.noteSizeIndex
         openOnHover = Settings.openOnHover
+        openFloating = Settings.openNotesFloating
+        tuckIdleFloating = Settings.tuckIdleFloatingNotes
         tabPreview = Settings.tabPreview
         edgeTitles = Settings.edgeTitleColumn
         hideEdgeTabs = Settings.hideEdgeTabsWhenDocked
@@ -482,14 +486,18 @@ struct SettingsView: View {
                       isOn: $model.pillHidden)
             // Pointless alongside hover-to-open — the note itself opens — so the
             // row disappears rather than sitting there doing nothing.
-            if !model.openOnHover {
+            if !model.openOnHover || model.openFloating {
                 toggleRow(L10n.text("settings.deck.hover_preview"),
                           help: L10n.text("settings.deck.hover_preview_help"),
                           isOn: $model.tabPreview)
             }
-            toggleRow(L10n.text("settings.deck.hover_open"),
-                      help: L10n.text("settings.deck.hover_open_help"),
-                      isOn: $model.openOnHover)
+            // Floating notes open in windows of their own; a hover sweep would
+            // open one for every tab it crossed.
+            if !model.openFloating {
+                toggleRow(L10n.text("settings.deck.hover_open"),
+                          help: L10n.text("settings.deck.hover_open_help"),
+                          isOn: $model.openOnHover)
+            }
             toggleRow(L10n.text("settings.deck.edge_titles"),
                       help: L10n.text("settings.deck.edge_titles_help"),
                       isOn: $model.edgeTitles)
@@ -549,6 +557,16 @@ struct SettingsView: View {
             toggleRow(L10n.text("settings.notes.markdown"),
                       help: L10n.text("settings.notes.markdown_help"),
                       isOn: $model.markdown)
+        }
+        Section {
+            toggleRow(L10n.text("settings.floating.open"),
+                      help: L10n.text("settings.floating.open_help"),
+                      isOn: $model.openFloating)
+            toggleRow(L10n.text("settings.floating.tuck"),
+                      help: L10n.text("settings.floating.tuck_help"),
+                      isOn: $model.tuckIdleFloating)
+        } header: {
+            Text(L10n.text("settings.floating.caption"))
         }
     }
 

@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         HotKeys.shared.unregisterAll()
+        FloatingNotes.shared.rememberAll()
     }
 
     /// Coming back to the Mac is the likeliest moment for the phone's edits to

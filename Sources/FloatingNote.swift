@@ -31,7 +31,7 @@ final class FloatingNote: NSObject, NSWindowDelegate {
 
     /// Called mid-drag, the moment the note crosses the detach threshold. The
     /// panel appears under the pointer and `dragTo` steers it until mouse-up.
-    func present(id: String, under pointer: NSPoint, grabOffset: NSPoint) {
+    func present(id: String, under pointer: NSPoint, grabOffset: NSPoint, frame: NSRect? = nil) {
         guard noteID == nil else { focus(); return }
 
         let size = Settings.floatingNoteSize
@@ -72,9 +72,21 @@ final class FloatingNote: NSObject, NSWindowDelegate {
         noteID = id
         panel = p
         self.grabOffset = grabOffset
-        dragTo(pointer)
+        if let frame { p.setFrame(frame, display: false) } else { dragTo(pointer) }
         p.orderFrontRegardless()
         startWatching()
+    }
+
+    /// The frame to come back to: the window's own, or the one a maximize
+    /// will restore. Nothing while it is in, or on its way to, full screen.
+    var restingFrame: NSRect? {
+        guard let panel, !windowState.fullScreen, !windowState.transitioning else { return nil }
+        return windowState.maximized ? restoreFrame : panel.frame
+    }
+
+    /// Whether a note idle this long should slide back to the deck.
+    static func shouldTuck(idleFor idle: TimeInterval, inUse: Bool) -> Bool {
+        Settings.tuckIdleFloatingNotes && !inUse && idle > Settings.noteIdleTimeout
     }
 
     // MARK: Resizing
@@ -275,7 +287,10 @@ final class FloatingNote: NSObject, NSWindowDelegate {
             return
         }
         stopWatching()
-        if let id = noteID { NoteStore.shared.flush(id: id) }
+        if let id = noteID {
+            NoteStore.shared.flush(id: id)
+            restingFrame.map { FloatingNotes.remember($0, for: id) }
+        }
         noteID = nil
         self.panel = nil
         panel.delegate = nil
@@ -332,19 +347,18 @@ final class FloatingNote: NSObject, NSWindowDelegate {
             self.panel?.title = note.displayTitle
             self.applyLevel()
         }
-        // An unpinned note left alone slides back to the deck. Anything that
-        // says the note is in use — the pin, focus, the pointer resting on it,
-        // a maximized or full-screen window — keeps it out.
+        // An unpinned note left alone slides back to the deck, unless that is
+        // turned off in Settings. Anything that says the note is in use — the
+        // pin, focus, the pointer resting on it, a maximized or full-screen
+        // window — keeps it out.
         idleTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             guard let self, let panel = self.panel, let id = self.noteID else { return }
             let pinned = NoteStore.shared.note(id: id)?.pinned ?? false
-            if pinned || panel.isKeyWindow || self.windowState.maximized
+            let inUse = pinned || panel.isKeyWindow || self.windowState.maximized
                 || self.windowState.fullScreen || self.windowState.transitioning
-                || panel.frame.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation) {
-                self.lastActivity = Date()
-                return
-            }
-            if Date().timeIntervalSince(self.lastActivity) > Settings.noteIdleTimeout {
+                || panel.frame.insetBy(dx: -8, dy: -8).contains(NSEvent.mouseLocation)
+            if inUse { self.lastActivity = Date() }
+            if Self.shouldTuck(idleFor: Date().timeIntervalSince(self.lastActivity), inUse: inUse) {
                 self.tuck()
             }
         }
