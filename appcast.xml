@@ -6,13 +6,13 @@
     <description>Sticky notes that live at the edge of your screen.</description>
     <language>en</language>
     <item>
-      <title>1.10.0</title>
-      <pubDate>Wed, 02 Dec 2026 07:44:27 +0000</pubDate>
-      <sparkle:version>174</sparkle:version>
-      <sparkle:shortVersionString>1.10.0</sparkle:shortVersionString>
+      <title>1.10.1</title>
+      <pubDate>Thu, 03 Dec 2026 19:07:10 +0000</pubDate>
+      <sparkle:version>179</sparkle:version>
+      <sparkle:shortVersionString>1.10.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>Noty 1.10.0</p><ul><li><a href="https://github.com/aimen08/noty/pull/47">#47</a> feat: add note organization, text formatting, and global search &mdash; @zhaodeezhu</li><li><a href="https://github.com/aimen08/noty/pull/48">#48</a> Fix floating note window level on focus and list 2-space indentation &mdash; @zwmmm</li><li><a href="https://github.com/aimen08/noty/pull/52">#52</a> Show every note in the docked title column, and hide edge tabs while a note is docked &mdash; @zhangji2</li></ul><p>Answered issues:</p><ul><li><a href="https://github.com/aimen08/noty/issues/45">#45</a> brew cask for installation &mdash; requested by @unsecretised</li></ul>]]></description>
-      <enclosure url="https://github.com/aimen08/noty/releases/download/v1.10.0/Noty.dmg" type="application/octet-stream" sparkle:edSignature="kStSGDReoaNVX6ojuTpP7lq2zmXm4uggE88Mpi6DJwfI/WvxiBFFq3xY3qnXB1M3GKfvDy9KC/84XJe39O2eDw==" length="2519324" />
+      <description><![CDATA[<p>Noty 1.10.1</p><ul><li>feat(#21): open notes as floating windows; optional idle tuck</li></ul><p>Answered issues:</p><ul><li><a href="https://github.com/aimen08/noty/issues/21">#21</a> Feature ideas: free-floating notes, one-click insert, and per-app notes &mdash; requested by @smart-z</li></ul>]]></description>
+      <enclosure url="https://github.com/aimen08/noty/releases/download/v1.10.1/Noty.dmg" type="application/octet-stream" sparkle:edSignature="laL/0T19PbW9prD4YyIwYcX4n1IdR0iqvJqawcvsVdllFaYe8ByTVU93RIWuoby1asYFecmNUhhsdVt7SpgaDQ==" length="2528128" />
     </item>
   </channel>
 </rss>

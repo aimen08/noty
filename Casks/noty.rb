@@ -2,9 +2,9 @@ cask "noty" do
   arch intel: "-intel"
 
   # The release workflow rewrites the version and both checksums on every release.
-  version "1.10.0"
-  sha256 arm:   "103984f5b70d0dae35907bcf721afbbd8decbc2cc1ec8afd83c35052af782206",
-         intel: "afbb33dd2eaceb6c1a6aa0b4427875d9d513d709180b931544f56203606c1cf4"
+  version "1.10.1"
+  sha256 arm:   "ad273f21c5bcd91014659d4b16cf88cea7dfbb3e5792b00d5ecbcde4f260104e",
+         intel: "885259777e9c8f2ebc1f69385062480b3d07f92accd427fa6fc6cfbb04d54b82"
 
   url "https://github.com/aimen08/noty/releases/download/v#{version}/Noty#{arch}.dmg"
   name "Noty"
