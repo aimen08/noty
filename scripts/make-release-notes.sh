@@ -153,7 +153,9 @@ else:
     subjects = [s for s in subprocess.run(
         ["git", "log", "--no-merges", "--pretty=%s"] +
         ([f"{prev}..HEAD"] if prev else ["HEAD"]),
-        capture_output=True, text=True).stdout.splitlines() if s.strip()]
+        capture_output=True, text=True).stdout.splitlines()
+        # The workflow's own appcast commit is bookkeeping, not a change.
+        if s.strip() and not re.match(r"Release \d+(\.\d+)+: update appcast", s)]
     if subjects:
         md.append("## Changes\n")
         for s in subjects[:40]:
