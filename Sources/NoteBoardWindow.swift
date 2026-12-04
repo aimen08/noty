@@ -75,6 +75,7 @@ struct NoteBoardView: View {
 private struct NoteBoardCard: View {
     let note: Note
     @ObservedObject private var store = NoteStore.shared
+    @ObservedObject private var appearance = NoteAppearance.shared
     @StateObject private var bridge = EditorBridge()
     @State private var organizing = false
 
@@ -111,9 +112,9 @@ private struct NoteBoardCard: View {
             NoteTextView(text: Binding(get: { store.note(id: note.id)?.body ?? "" },
                                       set: { store.updateBody(id: note.id, body: $0) }),
                          ink: NSColor(note.palette.ink), bridge: bridge, autofocus: false,
-                         fontSize: Settings.noteFontSize, markdownEnabled: Settings.markdownStyling,
+                         fontSize: appearance.fontSize, markdownEnabled: appearance.markdownStyling,
                          textDirection: note.textDirection,
-                         styleToken: "\(note.color)|\(Settings.noteFontSize)|\(Settings.noteFontName)|\(Settings.markdownStyling)")
+                         styleToken: "\(note.color)|\(appearance.fontSize)|\(appearance.fontName)|\(appearance.markdownStyling)")
         }
         .foregroundStyle(note.palette.ink)
         .background(note.palette.paper)

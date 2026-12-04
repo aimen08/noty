@@ -111,12 +111,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func setFontSize(_ sender: NSMenuItem) {
         guard let size = sender.representedObject as? Double else { return }
         Settings.noteFontSize = size
+        SettingsWindow.shared.syncPreferences()
         deckManager.refreshAll()
     }
 
     /// ⌃+ / ⌃- while a note is open.
     func stepFontSize(by delta: Double) {
         Settings.noteFontSize += delta
+        SettingsWindow.shared.syncPreferences()
         deckManager.refreshAll()
     }
 
@@ -126,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func setNoteFont(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String else { return }
         Settings.noteFontName = name
+        SettingsWindow.shared.syncPreferences()
         deckManager.refreshAll()
     }
 
