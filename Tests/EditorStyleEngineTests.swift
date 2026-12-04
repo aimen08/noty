@@ -43,6 +43,7 @@ struct EditorStyleEngineTests {
         OrganizationTests.run { check($0, $1) }
         FormattingTests.run { check($0, $1) }
         GlobalSearchTests.run { check($0, $1) }
+        testFontSwitchingConsistency()
 
         guard failures == 0 else {
             fputs("EditorStyleEngineTests: \(failures) failure(s)\n", stderr)
@@ -743,6 +744,61 @@ struct EditorStyleEngineTests {
         check(tv8.string == "abc\nfoo", "Shift+Tab should outdent '  foo', got '\(tv8.string)'")
         check(tv8.selectedRange().location == 4,
               "Shift+Tab caret must stay on its line, got \(tv8.selectedRange().location)")
+    }
+
+    private static func testFontSwitchingConsistency() {
+        // 1. Picker tags across curated + system sections must be unique and resolvable.
+        let curatedTags = Ink.faces.map(\.body)
+        let systemTags = Ink.systemFontChoices.map(\.postScript)
+        let allTags = curatedTags + systemTags
+        check(Set(allTags).count == allTags.count,
+              "curated and system font picker tags must not collide")
+        for choice in Ink.systemFontChoices {
+            check(NSFont(name: choice.postScript, size: 12) != nil,
+                  "system font choice \(choice.family) (\(choice.postScript)) must resolve to an NSFont")
+        }
+
+        // 2. preferredMember picks upright Regular over Bold/Italic when present.
+        let syntheticMembers: [(postScript: String, displayName: String)] = [
+            ("Georgia-Bold", "Bold"),
+            ("Georgia-Italic", "Italic"),
+            ("Georgia", "Regular"),
+        ]
+        check(Ink.preferredMember(in: syntheticMembers) == "Georgia",
+              "preferredMember should prefer upright Regular over Bold/Italic")
+
+        // 3. Settings font/size/markdown changes propagate to NoteAppearance, DeckModel, and SettingsModel.
+        let savedFont = Settings.noteFontName
+        let savedSize = Settings.noteFontSize
+        let savedMarkdown = Settings.markdownStyling
+        defer {
+            Settings.noteFontName = savedFont
+            Settings.noteFontSize = savedSize
+            Settings.markdownStyling = savedMarkdown
+        }
+
+        let deck = DeckModel()
+        let settingsModel = SettingsModel()
+
+        Settings.noteFontName = "Menlo-Regular"
+        Settings.noteFontSize = 16.0
+        Settings.markdownStyling = false
+        check(NoteAppearance.shared.fontName == "Menlo-Regular",
+              "NoteAppearance must publish updated fontName")
+        check(abs(NoteAppearance.shared.fontSize - 16.0) < 0.01,
+              "NoteAppearance must publish updated fontSize")
+        check(NoteAppearance.shared.markdownStyling == false,
+              "NoteAppearance must publish updated markdownStyling")
+
+        deck.syncPreferences()
+        check(deck.fontName == "Menlo-Regular",
+              "DeckModel.syncPreferences must sync fontName")
+
+        settingsModel.syncFromDefaults()
+        check(settingsModel.fontName == "Menlo-Regular",
+              "SettingsModel.syncFromDefaults must sync fontName")
+        check(abs(settingsModel.fontSize - 16.0) < 0.01,
+              "SettingsModel.syncFromDefaults must sync fontSize")
     }
 
     private static func makeTextView(_ source: String) -> NSTextView {

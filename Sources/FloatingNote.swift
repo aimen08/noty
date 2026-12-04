@@ -401,6 +401,7 @@ private struct FloatingNoteView: View {
     let onClose: () -> Void
 
     @ObservedObject private var store = NoteStore.shared
+    @ObservedObject private var appearance = NoteAppearance.shared
     @StateObject private var bridge = EditorBridge()
     private var textBinding: Binding<String> {
         Binding(get: { store.note(id: noteID)?.body ?? "" }, set: {
@@ -418,10 +419,10 @@ private struct FloatingNoteView: View {
                 header(note, pal)
                 NoteTextView(text: textBinding, ink: NSColor(pal.ink),
                              bridge: bridge, autofocus: false,
-                             fontSize: Settings.noteFontSize,
-                             markdownEnabled: Settings.markdownStyling,
+                             fontSize: appearance.fontSize,
+                             markdownEnabled: appearance.markdownStyling,
                              textDirection: note.textDirection,
-                             styleToken: "\(note.color)|\(Settings.noteFontSize)|\(Settings.noteFontName)|\(Settings.markdownStyling)")
+                             styleToken: "\(note.color)|\(appearance.fontSize)|\(appearance.fontName)|\(appearance.markdownStyling)")
             }
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
