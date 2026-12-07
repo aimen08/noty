@@ -161,6 +161,8 @@
 "settings.deck.language_help" = "Noty restarts automatically when you change the language.";
 "settings.deck.size" = "Size";
 "settings.deck.size_help" = "Scales the tabs, their labels, the chips and the resting pill together.";
+"settings.deck.visible_tabs" = "Visible tabs";
+"settings.deck.visible_tabs_help" = "Tabs shown on the edge before the rest fold into +N.";
 "settings.deck.style" = "Style";
 "settings.deck.tab" = "Deck";
 

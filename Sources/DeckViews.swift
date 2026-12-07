@@ -11,9 +11,9 @@ struct DeckRootView: View {
     private var edge: Edge { onRight ? .trailing : .leading }
 
     private var visible: [Note] {
-        deck.showAll ? store.active : Array(store.active.prefix(Settings.fanLimit))
+        deck.showAll ? store.active : Array(store.active.prefix(deck.fanLimit))
     }
-    private var hiddenCount: Int { max(0, store.active.count - Settings.fanLimit) }
+    private var hiddenCount: Int { max(0, store.active.count - deck.fanLimit) }
     private var showsMoreTab: Bool { !deck.showAll && hiddenCount > 0 }
     /// An empty deck still draws one tab, so the stack is never zero-height.
     private var itemCount: Int { max(1, visible.count) }

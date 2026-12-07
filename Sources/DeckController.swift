@@ -42,6 +42,7 @@ final class DeckModel: ObservableObject {
     /// DeckGeom reads the scale straight from Settings; this mirror exists purely
     /// so a change to it invalidates the views that measure against it.
     @Published var scale: Double = Settings.deckScale
+    @Published var fanLimit: Int = Settings.fanLimit
     @Published var onLeftEdge: Bool = Settings.deckOnLeftEdge
     @Published var fontSize: Double = Settings.noteFontSize
     @Published var markdown: Bool = Settings.markdownStyling
@@ -85,6 +86,7 @@ final class DeckModel: ObservableObject {
         hideActions = Settings.deckHideActions
         pillHidden = Settings.deckPillHidden
         scale = Settings.deckScale
+        fanLimit = Settings.fanLimit
         onLeftEdge = Settings.deckOnLeftEdge
         fontSize = Settings.noteFontSize
         markdown = Settings.markdownStyling
