@@ -161,6 +161,8 @@
 "settings.deck.language_help" = "更改语言后，Noty 会自动重新启动。";
 "settings.deck.size" = "大小";
 "settings.deck.size_help" = "同时缩放标签、标签文字、颜色标记和收起后的胶囊。";
+"settings.deck.visible_tabs" = "可见标签数";
+"settings.deck.visible_tabs_help" = "边缘显示的标签数量，超出的折叠为 +N。";
 "settings.deck.style" = "样式";
 "settings.deck.tab" = "便笺栏";
 

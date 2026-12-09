@@ -110,6 +110,7 @@ final class SettingsModel: ObservableObject {
     @Published var pillHidden: Bool     { didSet { Settings.deckPillHidden = pillHidden; apply() } }
     @Published var hideActions: Bool    { didSet { Settings.deckHideActions = hideActions; apply() } }
     @Published var deckScale: Double    { didSet { Settings.deckScale = deckScale; apply() } }
+    @Published var fanLimit: Int        { didSet { Settings.fanLimit = fanLimit; apply() } }
     @Published var onLeftEdge: Bool     { didSet { Settings.deckOnLeftEdge = onLeftEdge; apply() } }
     @Published var displayTarget: String { didSet { Settings.displayTarget = displayTarget; apply() } }
     @Published var screens: [NSScreen] = NSScreen.screens
@@ -172,6 +173,7 @@ final class SettingsModel: ObservableObject {
         pillHidden = Settings.deckPillHidden
         hideActions = Settings.deckHideActions
         deckScale = Settings.deckScale
+        fanLimit = Settings.fanLimit
         onLeftEdge = Settings.deckOnLeftEdge
         displayTarget = Settings.displayTarget
         screens = NSScreen.screens
@@ -435,6 +437,17 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L10n.text("settings.deck.size"))
                     Text(L10n.text("settings.deck.size_help"))
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            LabeledContent {
+                Stepper(value: $model.fanLimit, in: Settings.fanLimitRange) {
+                    Text("\(model.fanLimit)").monospacedDigit()
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.text("settings.deck.visible_tabs"))
+                    Text(L10n.text("settings.deck.visible_tabs_help"))
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }

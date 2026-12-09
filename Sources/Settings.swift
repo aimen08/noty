@@ -99,7 +99,14 @@ enum Settings {
 
     /// Max tabs the fan shows before collapsing the remainder into "+N".
     /// Five keeps every tab at full size instead of squeezing the deck.
-    static let fanLimit = 5
+    static let fanLimitRange: ClosedRange<Int> = 3...12
+    static var fanLimit: Int {
+        get {
+            let raw = d.integer(forKey: "fanLimit")
+            return fanLimitRange.contains(raw) ? raw : 5
+        }
+        set { d.set(min(max(newValue, fanLimitRange.lowerBound), fanLimitRange.upperBound), forKey: "fanLimit") }
+    }
 
     /// Body text size inside a note.
     static let fontSizes: [(nameKey: String, size: Double)] = [
