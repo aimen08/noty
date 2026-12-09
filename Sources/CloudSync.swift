@@ -42,6 +42,13 @@ final class CloudSync {
     @discardableResult
     func syncNow() -> Bool {
         guard Settings.cloudSyncEnabled, !isRunning else { return false }
+        // A store that failed to load lists no notes. Planned against that, every
+        // file the index knows looks deleted here and would be removed from iCloud
+        // Drive — the one readable copy a user locked out of notes.db still has.
+        guard store.isLoaded else {
+            NSLog("Noty cloud: notes are not loaded — skipping this pass")
+            return false
+        }
         // Every deletion below is gated on this. With no folder, every file looks
         // deleted and the pass would empty the deck.
         guard folder.isAvailable, folder.ensureFolder() else {

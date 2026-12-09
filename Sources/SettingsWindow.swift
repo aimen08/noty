@@ -109,7 +109,9 @@ final class SettingsModel: ObservableObject {
     @Published var alwaysShown: Bool    { didSet { Settings.deckAlwaysShown = alwaysShown; apply() } }
     @Published var pillHidden: Bool     { didSet { Settings.deckPillHidden = pillHidden; apply() } }
     @Published var hideActions: Bool    { didSet { Settings.deckHideActions = hideActions; apply() } }
+    @Published var edgeLine: Bool       { didSet { Settings.deckEdgeLine = edgeLine; apply() } }
     @Published var deckScale: Double    { didSet { Settings.deckScale = deckScale; apply() } }
+    @Published var fanLimit: Int        { didSet { Settings.fanLimit = fanLimit; apply() } }
     @Published var onLeftEdge: Bool     { didSet { Settings.deckOnLeftEdge = onLeftEdge; apply() } }
     @Published var displayTarget: String { didSet { Settings.displayTarget = displayTarget; apply() } }
     @Published var screens: [NSScreen] = NSScreen.screens
@@ -117,14 +119,24 @@ final class SettingsModel: ObservableObject {
     @Published var overFullScreen: Bool { didSet { Settings.showOverFullScreen = overFullScreen; apply() } }
     @Published var confineToSpace: Bool { didSet { Settings.confineToSpace = confineToSpace; apply() } }
     @Published var launchAtLogin: Bool  { didSet { Settings.launchAtLogin = launchAtLogin } }
+    @Published var showDockIcon: Bool   {
+        didSet {
+            Settings.showDockIcon = showDockIcon
+            guard !loading else { return }
+            AppWindows.refresh()
+            // Losing the Dock icon can push this window behind the frontmost
+            // app; it was in front when the switch was flipped, so keep it there.
+            DispatchQueue.main.async { NSApp.activate() }
+        }
+    }
 
     @Published var autoUpdate: Bool {
         didSet { guard !loading else { return }; Updater.shared.automaticallyChecks = autoUpdate }
     }
     @Published var updateStatus: String = ""
 
-    @Published var fontName: String     { didSet { Settings.noteFontName = fontName; apply() } }
-    @Published var fontSize: Double     { didSet { Settings.noteFontSize = fontSize; apply() } }
+    @Published var fontName: String     { didSet { guard !syncing else { return }; Settings.noteFontName = fontName; apply() } }
+    @Published var fontSize: Double     { didSet { guard !syncing else { return }; Settings.noteFontSize = fontSize; apply() } }
     @Published var markdown: Bool       { didSet { Settings.markdownStyling = markdown; apply() } }
     @Published var noteSizeIndex: Int   { didSet { Settings.noteSizeIndex = noteSizeIndex; apply() } }
     @Published var openOnHover: Bool    { didSet { Settings.openOnHover = openOnHover; apply() } }
@@ -171,7 +183,9 @@ final class SettingsModel: ObservableObject {
         alwaysShown = Settings.deckAlwaysShown
         pillHidden = Settings.deckPillHidden
         hideActions = Settings.deckHideActions
+        edgeLine = Settings.deckEdgeLine
         deckScale = Settings.deckScale
+        fanLimit = Settings.fanLimit
         onLeftEdge = Settings.deckOnLeftEdge
         displayTarget = Settings.displayTarget
         screens = NSScreen.screens
@@ -179,6 +193,7 @@ final class SettingsModel: ObservableObject {
         overFullScreen = Settings.showOverFullScreen
         confineToSpace = Settings.confineToSpace
         launchAtLogin = Settings.launchAtLogin
+        showDockIcon = Settings.showDockIcon
         autoUpdate = Updater.available && Updater.shared.automaticallyChecks
         fontName = Settings.noteFontName
         fontSize = Settings.noteFontSize
@@ -224,6 +239,8 @@ final class SettingsModel: ObservableObject {
         appLanguage = Settings.appLanguage
         displayTarget = Settings.displayTarget
         tabPreview = Settings.tabPreview
+        fontName = Settings.noteFontName
+        fontSize = Settings.noteFontSize
         syncing = false
     }
 
@@ -318,6 +335,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     func show() {
+        model.syncFromDefaults()
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
                              styleMask: [.titled, .closable],
@@ -438,6 +456,17 @@ struct SettingsView: View {
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
+            LabeledContent {
+                Stepper(value: $model.fanLimit, in: Settings.fanLimitRange) {
+                    Text("\(model.fanLimit)").monospacedDigit()
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.text("settings.deck.visible_tabs"))
+                    Text(L10n.text("settings.deck.visible_tabs_help"))
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
             if model.screens.count > 1 {
                 LabeledContent(L10n.text("settings.deck.display")) {
                     Picker("", selection: $model.displayTarget) {
@@ -484,6 +513,9 @@ struct SettingsView: View {
             toggleRow(L10n.text("settings.deck.hide_pill"),
                       help: L10n.text("settings.deck.hide_pill_help"),
                       isOn: $model.pillHidden)
+            toggleRow(L10n.text("settings.deck.edge_line"),
+                      help: L10n.text("settings.deck.edge_line_help"),
+                      isOn: $model.edgeLine)
             // Pointless alongside hover-to-open — the note itself opens — so the
             // row disappears rather than sitting there doing nothing.
             if !model.openOnHover || model.openFloating {
@@ -509,6 +541,9 @@ struct SettingsView: View {
                       help: L10n.text("settings.deck.one_space_help"),
                       isOn: $model.confineToSpace)
             toggleRow(L10n.text("menu.launch_at_login"), isOn: $model.launchAtLogin)
+            toggleRow(L10n.text("settings.deck.dock_icon"),
+                      help: L10n.text("settings.deck.dock_icon_help"),
+                      isOn: $model.showDockIcon)
         } footer: {
             Text(L10n.text("settings.deck.drag_help"))
         }
@@ -525,9 +560,13 @@ struct SettingsView: View {
                         }
                     }
                     Section(L10n.text("font.system_fonts")) {
-                        ForEach(Ink.allSystemFontFamilies, id: \.family) { family in
-                            Text(family.family)
-                                .tag(family.members.first?.postScript ?? "")
+                        if !model.fontName.isEmpty,
+                           !Ink.faces.contains(where: { $0.body == model.fontName }),
+                           !Ink.systemFontChoices.contains(where: { $0.postScript == model.fontName }) {
+                            Text(Ink.face.name).tag(model.fontName)
+                        }
+                        ForEach(Ink.systemFontChoices, id: \.postScript) { choice in
+                            Text(choice.family).tag(choice.postScript)
                         }
                     }
                 }.labelsHidden()

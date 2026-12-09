@@ -32,6 +32,9 @@ protocol SyncFolderGateway {
 
 /// Everything a sync pass needs from the note store.
 protocol NoteStoring: AnyObject {
+    /// False when the notes could not be read at launch (a missing key, say).
+    /// An empty list then means "unknown", never "everything was deleted".
+    var isLoaded: Bool { get }
     var notes: [Note] { get }
     var active: [Note] { get }
     func note(id: String) -> Note?

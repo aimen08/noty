@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import ServiceManagement
 
@@ -97,9 +98,19 @@ enum Settings {
         set { d.set(newValue, forKey: "displayTarget") }
     }
 
-    /// Max tabs the fan shows before collapsing the remainder into "+N".
-    /// Five keeps every tab at full size instead of squeezing the deck.
-    static let fanLimit = 5
+    /// Settings → Deck → Visible tabs: how many tabs the fan shows before the
+    /// rest fold into "+N". Five, the default, keeps every tab at full size;
+    /// more squeeze them, and `DeckGeom.fanLimit` lowers the number on a panel
+    /// too short to hold them.
+    static let fanLimitRange: ClosedRange<Int> = 3...12
+    static let defaultFanLimit = 5
+    static var fanLimit: Int {
+        get {
+            let raw = d.integer(forKey: "fanLimit")
+            return fanLimitRange.contains(raw) ? raw : defaultFanLimit
+        }
+        set { d.set(min(max(newValue, fanLimitRange.lowerBound), fanLimitRange.upperBound), forKey: "fanLimit") }
+    }
 
     /// Body text size inside a note.
     static let fontSizes: [(nameKey: String, size: Double)] = [
@@ -113,8 +124,11 @@ enum Settings {
             let v = d.double(forKey: "noteFontSize")
             return fontRange.contains(v) ? v : 13.5
         }
-        set { d.set(min(max(newValue, fontRange.lowerBound), fontRange.upperBound),
-                    forKey: "noteFontSize") }
+        set {
+            d.set(min(max(newValue, fontRange.lowerBound), fontRange.upperBound),
+                  forKey: "noteFontSize")
+            NoteAppearance.shared.sync()
+        }
     }
 
     /// PostScript name of the face note bodies are set in; empty means the
@@ -126,7 +140,10 @@ enum Settings {
             let hand = d.object(forKey: "handwrittenBody") as? Bool ?? true
             return hand ? "Noteworthy-Light" : ""
         }
-        set { d.set(newValue, forKey: "noteFontName") }
+        set {
+            d.set(newValue, forKey: "noteFontName")
+            NoteAppearance.shared.sync()
+        }
     }
 
     // MARK: Shortcuts
@@ -318,7 +335,10 @@ enum Settings {
     /// Style Markdown inline — headings, emphasis, code, quotes.
     static var markdownStyling: Bool {
         get { d.object(forKey: "markdownStyling") as? Bool ?? true }
-        set { d.set(newValue, forKey: "markdownStyling") }
+        set {
+            d.set(newValue, forKey: "markdownStyling")
+            NoteAppearance.shared.sync()
+        }
     }
 
     /// Mirror notes into iCloud Drive. Off by default and deliberately so: a
@@ -355,6 +375,19 @@ enum Settings {
     /// With the deck kept open its + and cog buttons sit on screen all day;
     /// this trades them for a quieter edge (issue #36). The menu bar icon and
     /// hotkeys still create notes and open Settings.
+    /// Take a Dock icon while Settings, the Library or the note wall is open,
+    /// so they can be found with Cmd-Tab (#53). On by default.
+    static var showDockIcon: Bool {
+        get { d.object(forKey: "showDockIcon") as? Bool ?? true }
+        set { d.set(newValue, forKey: "showDockIcon") }
+    }
+
+    /// The dashed line the tabs hang from at the screen edge (#55). On by default.
+    static var deckEdgeLine: Bool {
+        get { d.object(forKey: "deckEdgeLine") as? Bool ?? true }
+        set { d.set(newValue, forKey: "deckEdgeLine") }
+    }
+
     static var deckHideActions: Bool {
         get { d.bool(forKey: "deckHideActions") }
         set { d.set(newValue, forKey: "deckHideActions") }
@@ -428,5 +461,23 @@ enum Settings {
                 NSLog("Noty: launch-at-login toggle failed — \(error.localizedDescription)")
             }
         }
+    }
+}
+
+/// Publishes note-rendering preference changes so every open editor
+/// (docked deck, floating notes, Library, Note Board) re-renders immediately.
+final class NoteAppearance: ObservableObject {
+    static let shared = NoteAppearance()
+    @Published private(set) var fontName: String = Settings.noteFontName
+    @Published private(set) var fontSize: Double = Settings.noteFontSize
+    @Published private(set) var markdownStyling: Bool = Settings.markdownStyling
+
+    func sync() {
+        let name = Settings.noteFontName
+        let size = Settings.noteFontSize
+        let markdown = Settings.markdownStyling
+        if fontName != name { fontName = name }
+        if fontSize != size { fontSize = size }
+        if markdownStyling != markdown { markdownStyling = markdown }
     }
 }

@@ -134,6 +134,31 @@ def closed_issues():
             out.append((n, None, None, f"https://github.com/{repo}/issues/{n}"))
     return out
 
+def direct_changes(pulls):
+    """feat/fix commits that landed without a pull request. Next to merged pull
+    requests they would otherwise go unmentioned — in the update dialog too,
+    which lists nothing else."""
+    from_pulls = set()
+    for p in pulls:
+        try:
+            raw = subprocess.run(
+                ["gh", "api", "--paginate", f"repos/{repo}/pulls/{p['number']}/commits",
+                 "--jq", ".[].sha"],
+                capture_output=True, text=True, timeout=60, check=True).stdout
+            from_pulls.update(raw.split())
+        except Exception:
+            pass
+    log = subprocess.run(
+        ["git", "log", "--no-merges", "--pretty=%H%x09%s"] +
+        ([f"{prev}..HEAD"] if prev else ["HEAD"]),
+        capture_output=True, text=True).stdout
+    out = []
+    for line in log.splitlines():
+        sha, _, subject = line.partition("\t")
+        if sha not in from_pulls and re.match(r"(feat|fix)(\(.*?\))?!?:", subject):
+            out.append(subject)
+    return out
+
 pulls = merged_pulls()
 thanks = credited()
 issues = closed_issues()
@@ -147,6 +172,13 @@ if pulls:
                   f"[@{who}](https://github.com/{who})")
         items.append((p["number"], p["html_url"], p["title"], who))
     md.append("")
+    direct = direct_changes(pulls)
+    if direct:
+        md.append("## Changes\n")
+        for s in direct[:40]:
+            md.append(f"- {s}")
+            items.append((None, None, s, None))
+        md.append("")
 else:
     # A hotfix straight to main, or the API was unreachable. The commit subjects
     # are always available and are better than an empty release page.

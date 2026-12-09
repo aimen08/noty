@@ -16,6 +16,8 @@ final class NoteStore: ObservableObject {
     @Published private(set) var lastError: String?
     private var saveWork: [String: DispatchWorkItem] = [:]
     private var writable = true
+    /// False when the notes on disk could not be read; nothing is saved then.
+    var isLoaded: Bool { writable }
     private let onError: (Error) -> Void
     private var undoTimer: Timer?
 
@@ -42,6 +44,10 @@ final class NoteStore: ObservableObject {
 
     static func showError(_ error: Error) {
         DispatchQueue.main.async {
+            if case PersistenceError.missingKey = error {
+                KeyRecovery.present()
+                return
+            }
             let alert = NSAlert()
             alert.messageText = L10n.text("storage.error_title")
             alert.informativeText = error.localizedDescription + "\n\n" + L10n.text("storage.error_help")

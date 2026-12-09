@@ -227,6 +227,45 @@ enum Ink {
         }
     }()
 
+    /// Pick the most natural upright regular face from a family's members so a
+    /// family does not silently default to Bold, Italic, or UltraLight.
+    static func preferredMember(in members: [(postScript: String, displayName: String)]) -> String? {
+        let valid = members.filter { NSFont(name: $0.postScript, size: 12) != nil }
+        guard !valid.isEmpty else { return nil }
+        let isStyled: (String) -> Bool = { name in
+            let lower = name.lowercased()
+            return lower.contains("italic") || lower.contains("oblique")
+                || lower.contains("condensed") || lower.contains("narrow")
+                || lower.contains("compressed")
+        }
+        let upright = valid.filter { !isStyled($0.displayName) }
+        let pool = upright.isEmpty ? valid : upright
+        for preferred in ["regular", "plain", "roman", "book", "medium", "w3"] {
+            if let hit = pool.first(where: { $0.displayName.lowercased() == preferred }) {
+                return hit.postScript
+            }
+        }
+        for preferred in ["regular", "plain", "roman", "book"] {
+            if let hit = pool.first(where: { $0.displayName.lowercased().contains(preferred) }) {
+                return hit.postScript
+            }
+        }
+        return pool.first?.postScript
+    }
+
+    /// System font choices for the Settings picker, deduplicated against the
+    /// curated section so SwiftUI's Picker never receives duplicate tags.
+    static let systemFontChoices: [(family: String, postScript: String)] = {
+        let curated = Set(faces.map(\.body))
+        var seenTags = curated
+        return allSystemFontFamilies.compactMap { entry in
+            guard let ps = preferredMember(in: entry.members),
+                  !seenTags.contains(ps) else { return nil }
+            seenTags.insert(ps)
+            return (family: entry.family, postScript: ps)
+        }
+    }()
+
     /// The hand (or face) note bodies are set in.
     static func body(_ size: CGFloat) -> NSFont {
         let f = face

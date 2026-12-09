@@ -12,6 +12,7 @@ enum PersistenceTests {
             defer { try? FileManager.default.removeItem(at: directory) }
             try testSharedEditing(directory, check)
             try testCryptoFailures(directory, check)
+            try testKeyRecovery(directory, check)
             try testExport(directory, check)
             try testArchives(directory, check)
             testTasks(check)
@@ -117,6 +118,72 @@ enum PersistenceTests {
         let withoutKey = Store(dbURL: validURL, keyURL: absent)
         mustThrow("existing encrypted rows must never generate a replacement key", check) { _ = try withoutKey.load() }
         check(!FileManager.default.fileExists(atPath: absent.path), "loading must preserve the missing-key condition")
+    }
+
+    /// #58: a deck whose note.key went missing can take the original key back,
+    /// or move its notes aside and start empty — and neither path loses data.
+    private static func testKeyRecovery(_ dir: URL, _ check: (Bool, String) -> Void) throws {
+        let fm = FileManager.default
+        let support = dir.appendingPathComponent("recovery", isDirectory: true)
+        try fm.createDirectory(at: support, withIntermediateDirectories: true)
+        let db = support.appendingPathComponent("notes.db")
+        let key = support.appendingPathComponent("note.key")
+        try Store(dbURL: db, keyURL: key).upsert(Note(body: "keep me"))
+        let backup = dir.appendingPathComponent("backup-note.key")
+        try fm.copyItem(at: key, to: backup)
+        try fm.removeItem(at: key)
+
+        // A key that does not belong to these notes is turned away untouched.
+        let stranger = dir.appendingPathComponent("stranger.key")
+        _ = try Crypto(keyURL: stranger, allowCreation: true).seal("x")
+        mustThrow("a key from another deck must not be accepted", check) {
+            try KeyRecovery.verify(key: stranger, db: db)
+        }
+        let short = dir.appendingPathComponent("short.key")
+        try Data("short".utf8).write(to: short)
+        mustThrow("a file that is not a key must not be accepted", check) {
+            try KeyRecovery.verify(key: short, db: db)
+        }
+
+        // The original key is accepted, installed privately, and opens the notes.
+        try KeyRecovery.verify(key: backup, db: db)
+        try KeyRecovery.install(key: backup, at: key)
+        check(try Store(dbURL: db, keyURL: key).load().first?.body == "keep me",
+              "the restored key must open the original notes")
+        let mode = (try fm.attributesOfItem(atPath: key.path)[.posixPermissions] as? NSNumber)?.intValue
+        check(mode == 0o600, "a restored key must be private")
+        mustThrow("installing must never replace a key that is already there", check) {
+            try KeyRecovery.install(key: stranger, at: key)
+        }
+        check(try Data(contentsOf: key) == Data(contentsOf: backup), "the existing key must be untouched")
+        let leftovers = try fm.contentsOfDirectory(atPath: support.path).filter { $0.hasPrefix(".note-key-") }
+        check(leftovers.isEmpty, "installing must not leave temporary key files behind")
+
+        // Starting over moves the notes, their images and the sync index aside.
+        try fm.removeItem(at: key)
+        let images = support.appendingPathComponent("Images", isDirectory: true)
+        try fm.createDirectory(at: images, withIntermediateDirectories: true)
+        try Data("png".utf8).write(to: images.appendingPathComponent("a.png"))
+        try Data("{}".utf8).write(to: support.appendingPathComponent("cloud-index.json"))
+        let folder = try KeyRecovery.setAside(in: support, date: Date(timeIntervalSince1970: 0))
+        check(folder.lastPathComponent.hasPrefix("Locked notes "), "the locked notes need a recognisable folder")
+        for name in ["notes.db", "Images", "cloud-index.json"] {
+            check(!fm.fileExists(atPath: support.appendingPathComponent(name).path),
+                  "\(name) must leave the Noty folder when starting over")
+            check(fm.fileExists(atPath: folder.appendingPathComponent(name).path),
+                  "\(name) must be kept in the locked-notes folder")
+        }
+        check(fm.fileExists(atPath: folder.appendingPathComponent("Images/a.png").path),
+              "images must travel with their notes")
+        check(fm.fileExists(atPath: folder.appendingPathComponent("README.txt").path),
+              "the locked-notes folder must explain how to get the notes back")
+        check(try Store(dbURL: folder.appendingPathComponent("notes.db"), keyURL: backup).load().first?.body == "keep me",
+              "the moved notes must still open with their original key")
+
+        // A second start-over in the same second must not merge into the first.
+        mustThrow("an existing locked-notes folder must never be reused", check) {
+            try KeyRecovery.setAside(in: support, date: Date(timeIntervalSince1970: 0))
+        }
     }
 
     private static func testExport(_ dir: URL, _ check: (Bool, String) -> Void) throws {

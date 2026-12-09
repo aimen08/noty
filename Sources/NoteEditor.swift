@@ -157,7 +157,38 @@ final class TaskTextView: NSTextView {
         // Programmatic checkbox/image edits use this entry point directly;
         // AppKit does not consistently gate them on the editor's read-only state.
         guard isEditable else { return false }
+        pendingRemoval = nil
+        if replacementString?.isEmpty == true, !hasMarkedText(),
+           let removal = OrderedListRenumber.removal(deleting: affectedCharRange, in: string as NSString) {
+            pendingRemoval = (removal, affectedCharRange.location)
+        }
         return super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
+    }
+
+    private var pendingRemoval: (removal: OrderedListRenumber.Removal, location: Int)?
+
+    /// A numbered item that was just deleted closes the gap it left, so 1, 3, 4
+    /// reads 1, 2, 3 again, in the same undo step as the deletion.
+    override func didChangeText() {
+        super.didChangeText()
+        guard let pending = pendingRemoval, let storage = textStorage else { return }
+        pendingRemoval = nil
+        let ns = string as NSString
+        guard pending.location <= ns.length else { return }
+        let start = pending.removal.wholeLines
+            ? pending.location
+            : NSMaxRange(ns.lineRange(for: NSRange(location: min(pending.location, max(0, ns.length - 1)), length: 0)))
+        guard start < ns.length,
+              let tail = OrderedListRenumber.shift(in: ns, from: start, parent: pending.removal.parent,
+                                                   threshold: pending.removal.threshold, delta: -1) else { return }
+        let range = NSRange(location: start, length: tail.end - start)
+        let caret = selectedRange()
+        if shouldChangeText(in: range, replacementString: tail.text) {
+            storage.replaceCharacters(in: range, with: tail.text)
+            didChangeText()
+            setSelectedRange(caret)
+        }
+        pendingRemoval = nil
     }
 
     /// Owns the image overlays and the line-height delegate for image tokens.
@@ -271,6 +302,28 @@ final class TaskTextView: NSTextView {
             let indent = (lineText as NSString).substring(with: match.range(at: 1))
             let rawNumber = (lineText as NSString).substring(with: match.range(at: 2))
             let body = (lineText as NSString).substring(with: match.range(at: 3)).trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawParts = rawNumber.split(separator: ".").compactMap { Int($0) }
+            if body.isEmpty, rawParts.count > 1 {
+                // Empty sub-item: step out to the next main number (5.3 becomes 6)
+                var outer = Array(rawParts.dropLast())
+                outer[outer.count - 1] += 1
+                let outdent = indent.hasSuffix("\t") ? String(indent.dropLast()) : String(indent.dropLast(min(2, indent.count)))
+                let replacement = "\(outdent)\(outer.map(String.init).joined(separator: ".")). "
+                var range = lineRange
+                var text = replacement
+                let tailStart = NSMaxRange(ns.lineRange(for: lineRange))
+                if let tail = OrderedListRenumber.shiftFollowing(in: ns, from: tailStart, inserted: outer) {
+                    let eol = ns.substring(with: NSRange(location: NSMaxRange(lineRange), length: tailStart - NSMaxRange(lineRange)))
+                    range = NSRange(location: lineRange.location, length: tail.end - lineRange.location)
+                    text = replacement + eol + tail.text
+                }
+                if shouldChangeText(in: range, replacementString: text) {
+                    storage.replaceCharacters(in: range, with: text)
+                    didChangeText()
+                    setSelectedRange(NSRange(location: lineRange.location + (replacement as NSString).length, length: 0))
+                }
+                return true
+            }
             if body.isEmpty {
                 // Empty ordered item: exit list
                 let replacement = indent.isEmpty ? "" : indent
@@ -283,8 +336,18 @@ final class TaskTextView: NSTextView {
             } else {
                 let nextNumber = incrementNumberSection(rawNumber)
                 let nextPrefix = "\n\(indent)\(nextNumber). "
-                if shouldChangeText(in: sel, replacementString: nextPrefix) {
-                    storage.replaceCharacters(in: sel, with: nextPrefix)
+                var range = sel
+                var replacement = nextPrefix
+                if sel.location >= match.range(at: 3).location + lineRange.location {
+                    let tailStart = NSMaxRange(ns.lineRange(for: sel))
+                    let inserted = nextNumber.split(separator: ".").compactMap { Int($0) }
+                    if let tail = OrderedListRenumber.shiftFollowing(in: ns, from: tailStart, inserted: inserted) {
+                        range = NSRange(location: sel.location, length: tail.end - sel.location)
+                        replacement = nextPrefix + ns.substring(with: NSRange(location: sel.location, length: tailStart - sel.location)) + tail.text
+                    }
+                }
+                if shouldChangeText(in: range, replacementString: replacement) {
+                    storage.replaceCharacters(in: range, with: replacement)
                     didChangeText()
                     setSelectedRange(NSRange(location: sel.location + (nextPrefix as NSString).length, length: 0))
                 }
@@ -1276,7 +1339,7 @@ struct NoteEditorView: View {
                          fontSize: deck.fontSize,
                          markdownEnabled: deck.markdown,
                          textDirection: note.textDirection,
-                         styleToken: "\(note.color)|\(deck.fontSize)|\(Settings.noteFontName)|\(deck.markdown)")
+                         styleToken: "\(note.color)|\(deck.fontSize)|\(deck.fontName)|\(deck.markdown)")
             footer
         }
     }
@@ -1286,10 +1349,12 @@ struct NoteEditorView: View {
     private var gutter: some View {
         gutterBody
             .overlay(alignment: onRight ? .trailing : .leading) {
-                EdgeLine()
-                    .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-                    .foregroundStyle(pal.ink.opacity(0.22))
-                    .frame(width: 1)
+                if deck.edgeLine {
+                    EdgeLine()
+                        .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                        .foregroundStyle(pal.ink.opacity(0.22))
+                        .frame(width: 1)
+                }
             }
     }
 
@@ -1602,4 +1667,90 @@ struct NoteEditorView: View {
 
     private func flushTitle() { store.flush(id: note.id) }
     private func flush() { store.flush(id: note.id) }
+}
+
+
+/// After a numbered item is inserted mid-list, pushes the items below it (and
+/// their sub-items, like 5.1) down by one so the numbering stays continuous.
+enum OrderedListRenumber {
+    struct Removal { var parent: [Int]; var threshold: Int; var wholeLines: Bool }
+
+    /// The numbered item a deletion of `range` takes out of the list, if any: a
+    /// whole line, or enough of its "2." prefix that it stops being an item.
+    static func removal(deleting range: NSRange, in ns: NSString) -> Removal? {
+        guard range.length > 0, range.location < ns.length else { return nil }
+        let first = ns.lineRange(for: NSRange(location: range.location, length: 0))
+        let line = ns.substring(with: first).trimmingCharacters(in: .newlines)
+        guard let m = pattern.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { return nil }
+        let l = line as NSString
+        let path = l.substring(with: m.range(at: 2)).split(separator: ".").compactMap { Int($0) }
+        guard let value = path.last else { return nil }
+        let prefixEnd = first.location + m.range(at: 5).location
+        guard range.location < prefixEnd else { return nil }
+        let after = ns.replacingCharacters(in: range, with: "") as NSString
+        let lineAfter = after.lineRange(for: NSRange(location: min(range.location, max(0, after.length - 1)), length: 0))
+        let textAfter = after.length == 0 ? "" : after.substring(with: lineAfter).trimmingCharacters(in: .newlines)
+        let wholeLines = range.location == first.location && NSMaxRange(range) >= NSMaxRange(first)
+        if !wholeLines {
+            let stillItem = range.location == first.location ? false
+                : pattern.firstMatch(in: textAfter, range: NSRange(location: 0, length: (textAfter as NSString).length)) != nil
+            if stillItem { return nil }
+        }
+        var count = 1
+        var loc = NSMaxRange(first)
+        while loc < NSMaxRange(range), loc < ns.length {
+            let full = ns.lineRange(for: NSRange(location: loc, length: 0))
+            let t = ns.substring(with: full).trimmingCharacters(in: .newlines)
+            if let mm = pattern.firstMatch(in: t, range: NSRange(location: 0, length: (t as NSString).length)),
+               NSMaxRange(full) <= NSMaxRange(range) {
+                let p = (t as NSString).substring(with: mm.range(at: 2)).split(separator: ".").compactMap { Int($0) }
+                if p.count == path.count, Array(p.dropLast()) == Array(path.dropLast()) { count += 1 }
+            }
+            loc = NSMaxRange(full)
+        }
+        return Removal(parent: Array(path.dropLast()), threshold: value + count, wholeLines: wholeLines)
+    }
+
+    private static let pattern = try! NSRegularExpression(
+        pattern: "^([ \\t]*)((?:\\d+\\.)*\\d+)([.)])([ \\t]+)(.*)$")
+
+    static func shiftFollowing(in ns: NSString, from start: Int, inserted: [Int]) -> (end: Int, text: String)? {
+        guard let value = inserted.last else { return nil }
+        return shift(in: ns, from: start, parent: Array(inserted.dropLast()), threshold: value - 1, delta: 1)
+    }
+
+    /// Items at `parent`'s level numbered `threshold` or more move by `delta`;
+    /// their sub-items follow along. Lower-numbered lines (the orphaned
+    /// sub-items of a removed item) are passed over untouched.
+    static func shift(in ns: NSString, from start: Int, parent: [Int], threshold: Int, delta: Int) -> (end: Int, text: String)? {
+        let depth = parent.count + 1
+        var loc = start
+        var out = ""
+        var changed = false
+        while loc < ns.length {
+            let full = ns.lineRange(for: NSRange(location: loc, length: 0))
+            var contentEnd = full.location + full.length
+            while contentEnd > full.location, ["\n", "\r"].contains(ns.substring(with: NSRange(location: contentEnd - 1, length: 1))) {
+                contentEnd -= 1
+            }
+            let line = ns.substring(with: NSRange(location: full.location, length: contentEnd - full.location))
+            guard let m = pattern.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { break }
+            let l = line as NSString
+            var path = l.substring(with: m.range(at: 2)).split(separator: ".").compactMap { Int($0) }
+            guard path.count >= depth, Array(path.prefix(depth - 1)) == parent else { break }
+            let eol = ns.substring(with: NSRange(location: contentEnd, length: full.location + full.length - contentEnd))
+            if path[depth - 1] < threshold {
+                out += line + eol
+            } else {
+                path[depth - 1] += delta
+                changed = true
+                out += l.substring(with: m.range(at: 1))
+                    + path.map(String.init).joined(separator: ".")
+                    + l.substring(with: m.range(at: 3)) + l.substring(with: m.range(at: 4))
+                    + l.substring(with: m.range(at: 5)) + eol
+            }
+            loc = NSMaxRange(full)
+        }
+        return changed ? (loc, out) : nil
+    }
 }

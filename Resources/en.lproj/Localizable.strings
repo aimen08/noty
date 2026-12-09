@@ -150,6 +150,10 @@
 "settings.deck.hover_preview" = "Show preview on hover";
 "settings.deck.hover_preview_help" = "Hover over a tab to peek at its contents without opening it.";
 "settings.deck.hide_pill" = "Hide the deck completely";
+"settings.deck.dock_icon" = "Show Dock icon while a window is open";
+"settings.deck.dock_icon_help" = "Noty has no Dock icon until Settings, All Notes or the note wall opens; the icon lets you find those windows with Cmd-Tab. Turn it off to keep Noty out of the Dock entirely.";
+"settings.deck.edge_line" = "Show the dashed edge line";
+"settings.deck.edge_line_help" = "The dotted line the tabs hang from at the screen edge, and along an open note's tab. Turn it off for a cleaner edge.";
 "settings.deck.hide_pill_help" = "Nothing shows at rest — no pill, no dashes. Slide the pointer to the screen edge to wake the tabs.";
 "settings.deck.keep_open" = "Keep the deck open";
 "settings.deck.keep_open_help" = "Tabs stay on the edge with their labels showing, instead of folding back into the pill when the pointer leaves.";
@@ -161,6 +165,8 @@
 "settings.deck.language_help" = "Noty restarts automatically when you change the language.";
 "settings.deck.size" = "Size";
 "settings.deck.size_help" = "Scales the tabs, their labels, the chips and the resting pill together.";
+"settings.deck.visible_tabs" = "Visible tabs";
+"settings.deck.visible_tabs_help" = "Tabs shown on the edge before the rest fold into +N.";
 "settings.deck.style" = "Style";
 "settings.deck.tab" = "Deck";
 
@@ -254,6 +260,17 @@
 "storage.error_title" = "Noty could not read or save your notes";
 "storage.error_help" = "Your original data has been kept. Unsaved edits remain in this session. Resolve the storage problem and try again; Noty will retry saving before quitting.";
 "storage.import_unsaved" = "Some imported notes could not be saved.";
+"storage.key_missing_title" = "Noty can't open your notes";
+"storage.key_missing_body" = "Your notes are still on this Mac, but note.key, the file that unlocks them, is missing from the Noty folder in Application Support.\n\nIf you have a copy of note.key (from a backup or another Mac), choose Locate note.key. Otherwise you can start with an empty deck: the locked notes are moved to a folder next to it, never deleted, and notes synced to iCloud Drive come back on their own.";
+"storage.key_locate" = "Locate note.key…";
+"storage.key_locate_message" = "Choose the note.key file that belongs to these notes. Noty checks it against your notes before using it.";
+"storage.key_wrong_title" = "That key doesn't open these notes";
+"storage.key_wrong_body" = "Nothing was changed. Choose another copy of note.key, or start with an empty deck.";
+"storage.key_start_over" = "Start with Empty Deck";
+"storage.key_start_over_title" = "Start with an empty deck?";
+"storage.key_start_over_body" = "Your locked notes and their images move to a \"Locked notes\" folder inside the Noty folder in Application Support. Nothing is deleted. If you find note.key later, the README in that folder explains how to get them back.\n\nWith iCloud sync on, the notes saved in iCloud Drive are added back to the new deck.";
+"storage.cancel" = "Cancel";
+"storage.locked_readme" = "Noty could not open these notes because note.key, the file that unlocks them, was missing. They were moved here instead of being deleted.\n\nTo get them back once you have the original note.key:\n1. Quit Noty.\n2. Move the files that are now in the Noty folder (one level up from this one) somewhere safe. They hold any notes written since.\n3. Put your note.key in this folder, then move everything in this folder back into the Noty folder.\n4. Open Noty.\n";
 "import.invalid_archive" = "This archive is invalid or uses an unsupported version.";
 
 /* Organization and note wall */

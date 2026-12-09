@@ -10,24 +10,33 @@ struct DeckRootView: View {
     private var onRight: Bool { !deck.onLeftEdge }
     private var edge: Edge { onRight ? .trailing : .leading }
 
-    private var visible: [Note] {
-        deck.showAll ? store.active : Array(store.active.prefix(Settings.fanLimit))
-    }
-    private var hiddenCount: Int { max(0, store.active.count - Settings.fanLimit) }
-    private var showsMoreTab: Bool { !deck.showAll && hiddenCount > 0 }
-    /// An empty deck still draws one tab, so the stack is never zero-height.
-    private var itemCount: Int { max(1, visible.count) }
+    private var showsActions: Bool { !(deck.alwaysShown && deck.hideActions) }
 
-    /// Longest vertical label currently on the deck — drives each tab's strip.
-    private var longestLabel: CGFloat {
-        visible.map { DeckGeom.verticalLabelHeight($0.displayTitle) }.max() ?? 0
+    /// The Visible tabs setting, lowered for a panel too short to hold that many.
+    private func fanLimit(_ panelHeight: CGFloat) -> Int {
+        DeckGeom.fanLimit(preferred: deck.fanLimit, total: store.active.count,
+                          panelHeight: panelHeight, style: deck.style,
+                          showsActions: showsActions)
+    }
+    private func visible(_ panelHeight: CGFloat) -> [Note] {
+        deck.showAll ? store.active : Array(store.active.prefix(fanLimit(panelHeight)))
+    }
+    private func hiddenCount(_ panelHeight: CGFloat) -> Int {
+        max(0, store.active.count - fanLimit(panelHeight))
+    }
+    private func showsMoreTab(_ panelHeight: CGFloat) -> Bool {
+        !deck.showAll && hiddenCount(panelHeight) > 0
     }
 
     private func layout(_ panelHeight: CGFloat) -> DeckLayout {
-        DeckGeom.layout(panelHeight: panelHeight, count: itemCount,
-                        hasMore: showsMoreTab, style: deck.style,
-                        longestLabel: longestLabel,
-                        showsActions: !(deck.alwaysShown && deck.hideActions))
+        let shown = visible(panelHeight)
+        // Longest vertical label currently on the deck — drives each tab's strip.
+        let longestLabel = shown.map { DeckGeom.verticalLabelHeight($0.displayTitle) }.max() ?? 0
+        // An empty deck still draws one tab, so the stack is never zero-height.
+        return DeckGeom.layout(panelHeight: panelHeight, count: max(1, shown.count),
+                               hasMore: showsMoreTab(panelHeight), style: deck.style,
+                               longestLabel: longestLabel,
+                               showsActions: showsActions)
     }
 
     var body: some View {
@@ -45,7 +54,7 @@ struct DeckRootView: View {
                 if deck.showsEdgeColumn(panelTallerThanStack: h > lay.stackHeight,
                                         showsActions: lay.showsActions) {
                     FanColumn(deck: deck, controller: controller,
-                              notes: visible, hiddenCount: showsMoreTab ? hiddenCount : 0,
+                              notes: visible(h), hiddenCount: showsMoreTab(h) ? hiddenCount(h) : 0,
                               layout: lay, onRight: onRight)
                         .padding(.top, fanTop(lay, panelHeight: h))
                         .transition(.opacity)
@@ -103,7 +112,7 @@ struct DeckRootView: View {
     /// Keep the open note level with its own tab, without letting it run off-screen.
     private func editorTop(_ lay: DeckLayout, id: String) -> CGFloat {
         if let top = deck.openedTop { return top }
-        let idx = visible.firstIndex { $0.id == id } ?? 0
+        let idx = visible(lay.panelHeight).firstIndex { $0.id == id } ?? 0
         let h = deck.openedHeight
         let fTop = fanTop(lay, panelHeight: lay.panelHeight)
         let strip = idx == lay.count - 1 ? lay.itemHeight : lay.pitch
@@ -204,7 +213,7 @@ struct FanColumn: View {
                 }
             }
             .overlay(alignment: onRight ? .trailing : .leading) {
-                spine.opacity(deck.edgeTabsHidden ? 0 : 1)
+                spine.opacity(deck.edgeTabsHidden || !deck.edgeLine ? 0 : 1)
             }
 
             if let previewNote = activePreviewNote {

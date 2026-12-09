@@ -29,11 +29,15 @@ struct EditorStyleEngineTests {
         testTextDirectionConfiguration()
         testVerticalTabLabelLayout()
         testEdgeTitleColumn()
+        testVisibleTabsFitThePanel()
+        testEdgeLineSetting()
+        testDockIconSetting()
         testHideEdgeTabsWhileDocked()
         testLegacyArchiveDefaultsToAutomaticDirection()
         testTextDirectionDatabaseMigration()
         LocalizationTests.run { check($0, $1) }
         TaskMarkerTests.run { check($0, $1) }
+        OrderedListTests.run { check($0, $1) }
         CloudSyncTests.run { check($0, $1) }
         SyncRunnerTests.run { check($0, $1) }
         ImageInteractionTests.run { check($0, $1) }
@@ -43,6 +47,7 @@ struct EditorStyleEngineTests {
         OrganizationTests.run { check($0, $1) }
         FormattingTests.run { check($0, $1) }
         GlobalSearchTests.run { check($0, $1) }
+        testFontSwitchingConsistency()
 
         guard failures == 0 else {
             fputs("EditorStyleEngineTests: \(failures) failure(s)\n", stderr)
@@ -159,6 +164,63 @@ struct EditorStyleEngineTests {
               "a squeezed vertical title must end with an ellipsis")
         check(fitted.reduce(0) { $0 + $1.advance } <= DeckGeom.tabGlyphAdvance * 2.5,
               "fitted vertical title must stay within its strip")
+    }
+
+    /// #59: Visible tabs may ask for more tabs than a short panel can hold at a
+    /// large deck size; the fan folds the rest into "+N" instead of running off
+    /// the screen, and never shows fewer than the old fixed five.
+    private static func testVisibleTabsFitThePanel() {
+        let savedScale = Settings.deckScale
+        defer { Settings.deckScale = savedScale }
+        Settings.deckScale = 1.0
+        check(DeckGeom.fanLimit(preferred: 12, total: 20, panelHeight: 1100, style: .tabs) == 12,
+              "a tall panel shows every tab the setting asks for")
+        check(DeckGeom.fanLimit(preferred: 5, total: 20, panelHeight: 1100, style: .tabs) == 5,
+              "the default is unchanged")
+
+        Settings.deckScale = Settings.deckScaleRange.upperBound
+        let short: CGFloat = 900
+        let limit = DeckGeom.fanLimit(preferred: 12, total: 20, panelHeight: short, style: .tabs)
+        check(limit < 12 && limit >= Settings.defaultFanLimit,
+              "a short panel at the largest size lowers the limit, but not below five (got \(limit))")
+        let lay = DeckGeom.layout(panelHeight: short, count: limit, hasMore: true, style: .tabs)
+        check(CGFloat(limit) * lay.pitch + DeckGeom.tabLap
+              <= short * DeckGeom.heightBudget - DeckGeom.moreTabHeight - DeckGeom.tabGap + 0.5,
+              "the lowered limit fits the panel's tab budget")
+        check(DeckGeom.fanLimit(preferred: 4, total: 20, panelHeight: 100, style: .tabs) == 4,
+              "a limit at or under five is never lowered")
+        check(DeckGeom.fanLimit(preferred: 12, total: 3, panelHeight: short, style: .tabs) == 12,
+              "a deck with few notes keeps the setting; there is nothing to fold")
+    }
+
+    /// #55: the dashed edge line can be turned off; it stays on by default.
+    private static func testEdgeLineSetting() {
+        let saved = Settings.deckEdgeLine
+        defer { Settings.deckEdgeLine = saved }
+        // Each test run starts from a fresh isolated defaults suite.
+        check(Settings.deckEdgeLine, "the dashed edge line is on by default")
+        let deck = DeckModel()
+        check(deck.edgeLine, "a new deck draws the edge line by default")
+        Settings.deckEdgeLine = false
+        deck.syncPreferences()
+        check(!deck.edgeLine, "turning the setting off reaches every deck")
+    }
+
+    /// #53: a workspace window takes a Dock icon unless the setting is off; a
+    /// floating note in native full screen still needs one to own a Space.
+    private static func testDockIconSetting() {
+        func dock(titled: Bool = true, floating: Bool = false, fullScreen: Bool = false,
+                  main: Bool = true, setting: Bool) -> Bool {
+            AppWindows.needsDock(titled: titled, floatingNote: floating, fullScreen: fullScreen,
+                                 canBecomeMain: main, showDockIcon: setting)
+        }
+        check(dock(setting: true), "Settings or All Notes takes the Dock icon by default")
+        check(!dock(setting: false), "with the setting off, a workspace window does not")
+        check(dock(floating: true, fullScreen: true, setting: false),
+              "a full-screen floating note keeps the icon, which its Space needs")
+        check(!dock(floating: true, setting: true), "a floating note on the desktop never takes it")
+        check(!dock(titled: false, setting: true), "the borderless deck never takes it")
+        check(!dock(main: false, setting: true), "the search panel never takes it")
     }
 
     private static func testEdgeTitleColumn() {
@@ -743,6 +805,61 @@ struct EditorStyleEngineTests {
         check(tv8.string == "abc\nfoo", "Shift+Tab should outdent '  foo', got '\(tv8.string)'")
         check(tv8.selectedRange().location == 4,
               "Shift+Tab caret must stay on its line, got \(tv8.selectedRange().location)")
+    }
+
+    private static func testFontSwitchingConsistency() {
+        // 1. Picker tags across curated + system sections must be unique and resolvable.
+        let curatedTags = Ink.faces.map(\.body)
+        let systemTags = Ink.systemFontChoices.map(\.postScript)
+        let allTags = curatedTags + systemTags
+        check(Set(allTags).count == allTags.count,
+              "curated and system font picker tags must not collide")
+        for choice in Ink.systemFontChoices {
+            check(NSFont(name: choice.postScript, size: 12) != nil,
+                  "system font choice \(choice.family) (\(choice.postScript)) must resolve to an NSFont")
+        }
+
+        // 2. preferredMember picks upright Regular over Bold/Italic when present.
+        let syntheticMembers: [(postScript: String, displayName: String)] = [
+            ("Georgia-Bold", "Bold"),
+            ("Georgia-Italic", "Italic"),
+            ("Georgia", "Regular"),
+        ]
+        check(Ink.preferredMember(in: syntheticMembers) == "Georgia",
+              "preferredMember should prefer upright Regular over Bold/Italic")
+
+        // 3. Settings font/size/markdown changes propagate to NoteAppearance, DeckModel, and SettingsModel.
+        let savedFont = Settings.noteFontName
+        let savedSize = Settings.noteFontSize
+        let savedMarkdown = Settings.markdownStyling
+        defer {
+            Settings.noteFontName = savedFont
+            Settings.noteFontSize = savedSize
+            Settings.markdownStyling = savedMarkdown
+        }
+
+        let deck = DeckModel()
+        let settingsModel = SettingsModel()
+
+        Settings.noteFontName = "Menlo-Regular"
+        Settings.noteFontSize = 16.0
+        Settings.markdownStyling = false
+        check(NoteAppearance.shared.fontName == "Menlo-Regular",
+              "NoteAppearance must publish updated fontName")
+        check(abs(NoteAppearance.shared.fontSize - 16.0) < 0.01,
+              "NoteAppearance must publish updated fontSize")
+        check(NoteAppearance.shared.markdownStyling == false,
+              "NoteAppearance must publish updated markdownStyling")
+
+        deck.syncPreferences()
+        check(deck.fontName == "Menlo-Regular",
+              "DeckModel.syncPreferences must sync fontName")
+
+        settingsModel.syncFromDefaults()
+        check(settingsModel.fontName == "Menlo-Regular",
+              "SettingsModel.syncFromDefaults must sync fontName")
+        check(abs(settingsModel.fontSize - 16.0) < 0.01,
+              "SettingsModel.syncFromDefaults must sync fontSize")
     }
 
     private static func makeTextView(_ source: String) -> NSTextView {
