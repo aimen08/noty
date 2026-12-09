@@ -124,8 +124,8 @@ final class SettingsModel: ObservableObject {
     }
     @Published var updateStatus: String = ""
 
-    @Published var fontName: String     { didSet { Settings.noteFontName = fontName; apply() } }
-    @Published var fontSize: Double     { didSet { Settings.noteFontSize = fontSize; apply() } }
+    @Published var fontName: String     { didSet { guard !syncing else { return }; Settings.noteFontName = fontName; apply() } }
+    @Published var fontSize: Double     { didSet { guard !syncing else { return }; Settings.noteFontSize = fontSize; apply() } }
     @Published var markdown: Bool       { didSet { Settings.markdownStyling = markdown; apply() } }
     @Published var noteSizeIndex: Int   { didSet { Settings.noteSizeIndex = noteSizeIndex; apply() } }
     @Published var openOnHover: Bool    { didSet { Settings.openOnHover = openOnHover; apply() } }
@@ -226,6 +226,8 @@ final class SettingsModel: ObservableObject {
         appLanguage = Settings.appLanguage
         displayTarget = Settings.displayTarget
         tabPreview = Settings.tabPreview
+        fontName = Settings.noteFontName
+        fontSize = Settings.noteFontSize
         syncing = false
     }
 
@@ -320,6 +322,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     func show() {
+        model.syncFromDefaults()
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 500),
                              styleMask: [.titled, .closable],
@@ -538,9 +541,13 @@ struct SettingsView: View {
                         }
                     }
                     Section(L10n.text("font.system_fonts")) {
-                        ForEach(Ink.allSystemFontFamilies, id: \.family) { family in
-                            Text(family.family)
-                                .tag(family.members.first?.postScript ?? "")
+                        if !model.fontName.isEmpty,
+                           !Ink.faces.contains(where: { $0.body == model.fontName }),
+                           !Ink.systemFontChoices.contains(where: { $0.postScript == model.fontName }) {
+                            Text(Ink.face.name).tag(model.fontName)
+                        }
+                        ForEach(Ink.systemFontChoices, id: \.postScript) { choice in
+                            Text(choice.family).tag(choice.postScript)
                         }
                     }
                 }.labelsHidden()

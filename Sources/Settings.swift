@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import ServiceManagement
 
@@ -120,8 +121,11 @@ enum Settings {
             let v = d.double(forKey: "noteFontSize")
             return fontRange.contains(v) ? v : 13.5
         }
-        set { d.set(min(max(newValue, fontRange.lowerBound), fontRange.upperBound),
-                    forKey: "noteFontSize") }
+        set {
+            d.set(min(max(newValue, fontRange.lowerBound), fontRange.upperBound),
+                  forKey: "noteFontSize")
+            NoteAppearance.shared.sync()
+        }
     }
 
     /// PostScript name of the face note bodies are set in; empty means the
@@ -133,7 +137,10 @@ enum Settings {
             let hand = d.object(forKey: "handwrittenBody") as? Bool ?? true
             return hand ? "Noteworthy-Light" : ""
         }
-        set { d.set(newValue, forKey: "noteFontName") }
+        set {
+            d.set(newValue, forKey: "noteFontName")
+            NoteAppearance.shared.sync()
+        }
     }
 
     // MARK: Shortcuts
@@ -325,7 +332,10 @@ enum Settings {
     /// Style Markdown inline — headings, emphasis, code, quotes.
     static var markdownStyling: Bool {
         get { d.object(forKey: "markdownStyling") as? Bool ?? true }
-        set { d.set(newValue, forKey: "markdownStyling") }
+        set {
+            d.set(newValue, forKey: "markdownStyling")
+            NoteAppearance.shared.sync()
+        }
     }
 
     /// Mirror notes into iCloud Drive. Off by default and deliberately so: a
@@ -435,5 +445,23 @@ enum Settings {
                 NSLog("Noty: launch-at-login toggle failed — \(error.localizedDescription)")
             }
         }
+    }
+}
+
+/// Publishes note-rendering preference changes so every open editor
+/// (docked deck, floating notes, Library, Note Board) re-renders immediately.
+final class NoteAppearance: ObservableObject {
+    static let shared = NoteAppearance()
+    @Published private(set) var fontName: String = Settings.noteFontName
+    @Published private(set) var fontSize: Double = Settings.noteFontSize
+    @Published private(set) var markdownStyling: Bool = Settings.markdownStyling
+
+    func sync() {
+        let name = Settings.noteFontName
+        let size = Settings.noteFontSize
+        let markdown = Settings.markdownStyling
+        if fontName != name { fontName = name }
+        if fontSize != size { fontSize = size }
+        if markdownStyling != markdown { markdownStyling = markdown }
     }
 }

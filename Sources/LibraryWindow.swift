@@ -226,6 +226,7 @@ struct LibraryDetail: View {
     @State private var organizing = false
 
     @ObservedObject private var store = NoteStore.shared
+    @ObservedObject private var appearance = NoteAppearance.shared
     private var text: String { store.note(id: note.id)?.body ?? "" }
     private var title: String { store.note(id: note.id)?.title ?? "" }
     private var textBinding: Binding<String> {
@@ -325,10 +326,10 @@ struct LibraryDetail: View {
                 .disabled(note.isTrashed)
                 .background(pal.paper)
             NoteTextView(text: textBinding, ink: NSColor(pal.ink), bridge: bridge,
-                         autofocus: false, fontSize: Settings.noteFontSize,
-                         markdownEnabled: Settings.markdownStyling,
+                         autofocus: false, fontSize: appearance.fontSize,
+                         markdownEnabled: appearance.markdownStyling,
                          textDirection: note.textDirection,
-                         styleToken: "\(note.color)|\(Settings.noteFontSize)|\(Settings.noteFontName)|\(Settings.markdownStyling)",
+                         styleToken: "\(note.color)|\(appearance.fontSize)|\(appearance.fontName)|\(appearance.markdownStyling)",
                          editable: !note.isTrashed)
                 .background(pal.paper)
                 .disabled(note.isTrashed)

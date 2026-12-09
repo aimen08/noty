@@ -44,6 +44,7 @@ final class DeckModel: ObservableObject {
     @Published var scale: Double = Settings.deckScale
     @Published var fanLimit: Int = Settings.fanLimit
     @Published var onLeftEdge: Bool = Settings.deckOnLeftEdge
+    @Published var fontName: String = Settings.noteFontName
     @Published var fontSize: Double = Settings.noteFontSize
     @Published var markdown: Bool = Settings.markdownStyling
     @Published var noteSize = Settings.noteSize
@@ -88,6 +89,7 @@ final class DeckModel: ObservableObject {
         scale = Settings.deckScale
         fanLimit = Settings.fanLimit
         onLeftEdge = Settings.deckOnLeftEdge
+        fontName = Settings.noteFontName
         fontSize = Settings.noteFontSize
         markdown = Settings.markdownStyling
         noteSize = Settings.noteSize
@@ -755,9 +757,13 @@ final class DeckController: NSObject {
         menu.addItem(withTitle: L10n.text("menu.settings"), action: #selector(AppDelegate.openSettings), keyEquivalent: "")
         menu.addItem(withTitle: L10n.text("menu.quit"), action: #selector(AppDelegate.quit), keyEquivalent: "")
 
-        for item in menu.items where item.action != nil {
-            item.target = NSApp.delegate
+        func assignTarget(_ target: AnyObject?, in menu: NSMenu) {
+            for item in menu.items {
+                if item.action != nil { item.target = target }
+                if let sub = item.submenu { assignTarget(target, in: sub) }
+            }
         }
+        assignTarget(NSApp.delegate, in: menu)
         NSMenu.popUpContextMenu(menu, with: event, for: container)
     }
 }
@@ -826,6 +832,7 @@ final class DeckManager {
     }
 
     func refreshAll() {
+        NoteAppearance.shared.sync()
         rebuild()
         decks.values.forEach {
             $0.model.syncPreferences(); $0.refreshLevel(); $0.layout(); $0.applyRestingState()

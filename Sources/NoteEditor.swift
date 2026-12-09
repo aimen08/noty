@@ -1339,7 +1339,7 @@ struct NoteEditorView: View {
                          fontSize: deck.fontSize,
                          markdownEnabled: deck.markdown,
                          textDirection: note.textDirection,
-                         styleToken: "\(note.color)|\(deck.fontSize)|\(Settings.noteFontName)|\(deck.markdown)")
+                         styleToken: "\(note.color)|\(deck.fontSize)|\(deck.fontName)|\(deck.markdown)")
             footer
         }
     }
