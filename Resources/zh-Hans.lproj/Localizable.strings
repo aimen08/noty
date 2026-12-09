@@ -150,6 +150,8 @@
 "settings.deck.hover_preview" = "悬停时显示预览";
 "settings.deck.hover_preview_help" = "将指针悬停在标签上，无需打开即可预览内容。";
 "settings.deck.hide_pill" = "完全隐藏便笺栏";
+"settings.deck.dock_icon" = "窗口打开时显示程序坞图标";
+"settings.deck.dock_icon_help" = "Noty 平时没有程序坞图标，只有打开设置、所有便笺或便签墙时才会出现，方便用 Cmd-Tab 找到这些窗口。关闭后，Noty 完全不会出现在程序坞中。";
 "settings.deck.edge_line" = "显示边缘虚线";
 "settings.deck.edge_line_help" = "标签在屏幕边缘悬挂的那条虚线，以及打开的便笺标签旁的虚线。关闭后边缘更简洁。";
 "settings.deck.hide_pill_help" = "空闲时不显示任何内容——没有胶囊，也没有色条。将指针移到屏幕边缘即可唤出标签。";

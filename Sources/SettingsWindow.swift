@@ -119,6 +119,16 @@ final class SettingsModel: ObservableObject {
     @Published var overFullScreen: Bool { didSet { Settings.showOverFullScreen = overFullScreen; apply() } }
     @Published var confineToSpace: Bool { didSet { Settings.confineToSpace = confineToSpace; apply() } }
     @Published var launchAtLogin: Bool  { didSet { Settings.launchAtLogin = launchAtLogin } }
+    @Published var showDockIcon: Bool   {
+        didSet {
+            Settings.showDockIcon = showDockIcon
+            guard !loading else { return }
+            AppWindows.refresh()
+            // Losing the Dock icon can push this window behind the frontmost
+            // app; it was in front when the switch was flipped, so keep it there.
+            DispatchQueue.main.async { NSApp.activate() }
+        }
+    }
 
     @Published var autoUpdate: Bool {
         didSet { guard !loading else { return }; Updater.shared.automaticallyChecks = autoUpdate }
@@ -183,6 +193,7 @@ final class SettingsModel: ObservableObject {
         overFullScreen = Settings.showOverFullScreen
         confineToSpace = Settings.confineToSpace
         launchAtLogin = Settings.launchAtLogin
+        showDockIcon = Settings.showDockIcon
         autoUpdate = Updater.available && Updater.shared.automaticallyChecks
         fontName = Settings.noteFontName
         fontSize = Settings.noteFontSize
@@ -530,6 +541,9 @@ struct SettingsView: View {
                       help: L10n.text("settings.deck.one_space_help"),
                       isOn: $model.confineToSpace)
             toggleRow(L10n.text("menu.launch_at_login"), isOn: $model.launchAtLogin)
+            toggleRow(L10n.text("settings.deck.dock_icon"),
+                      help: L10n.text("settings.deck.dock_icon_help"),
+                      isOn: $model.showDockIcon)
         } footer: {
             Text(L10n.text("settings.deck.drag_help"))
         }

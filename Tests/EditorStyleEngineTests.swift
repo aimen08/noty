@@ -31,6 +31,7 @@ struct EditorStyleEngineTests {
         testEdgeTitleColumn()
         testVisibleTabsFitThePanel()
         testEdgeLineSetting()
+        testDockIconSetting()
         testHideEdgeTabsWhileDocked()
         testLegacyArchiveDefaultsToAutomaticDirection()
         testTextDirectionDatabaseMigration()
@@ -203,6 +204,23 @@ struct EditorStyleEngineTests {
         Settings.deckEdgeLine = false
         deck.syncPreferences()
         check(!deck.edgeLine, "turning the setting off reaches every deck")
+    }
+
+    /// #53: a workspace window takes a Dock icon unless the setting is off; a
+    /// floating note in native full screen still needs one to own a Space.
+    private static func testDockIconSetting() {
+        func dock(titled: Bool = true, floating: Bool = false, fullScreen: Bool = false,
+                  main: Bool = true, setting: Bool) -> Bool {
+            AppWindows.needsDock(titled: titled, floatingNote: floating, fullScreen: fullScreen,
+                                 canBecomeMain: main, showDockIcon: setting)
+        }
+        check(dock(setting: true), "Settings or All Notes takes the Dock icon by default")
+        check(!dock(setting: false), "with the setting off, a workspace window does not")
+        check(dock(floating: true, fullScreen: true, setting: false),
+              "a full-screen floating note keeps the icon, which its Space needs")
+        check(!dock(floating: true, setting: true), "a floating note on the desktop never takes it")
+        check(!dock(titled: false, setting: true), "the borderless deck never takes it")
+        check(!dock(main: false, setting: true), "the search panel never takes it")
     }
 
     private static func testEdgeTitleColumn() {

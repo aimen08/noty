@@ -375,6 +375,13 @@ enum Settings {
     /// With the deck kept open its + and cog buttons sit on screen all day;
     /// this trades them for a quieter edge (issue #36). The menu bar icon and
     /// hotkeys still create notes and open Settings.
+    /// Take a Dock icon while Settings, the Library or the note wall is open,
+    /// so they can be found with Cmd-Tab (#53). On by default.
+    static var showDockIcon: Bool {
+        get { d.object(forKey: "showDockIcon") as? Bool ?? true }
+        set { d.set(newValue, forKey: "showDockIcon") }
+    }
+
     /// The dashed line the tabs hang from at the screen edge (#55). On by default.
     static var deckEdgeLine: Bool {
         get { d.object(forKey: "deckEdgeLine") as? Bool ?? true }
