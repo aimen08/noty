@@ -150,6 +150,8 @@
 "settings.deck.hover_preview" = "Show preview on hover";
 "settings.deck.hover_preview_help" = "Hover over a tab to peek at its contents without opening it.";
 "settings.deck.hide_pill" = "Hide the deck completely";
+"settings.deck.edge_line" = "Show the dashed edge line";
+"settings.deck.edge_line_help" = "The dotted line the tabs hang from at the screen edge, and along an open note's tab. Turn it off for a cleaner edge.";
 "settings.deck.hide_pill_help" = "Nothing shows at rest — no pill, no dashes. Slide the pointer to the screen edge to wake the tabs.";
 "settings.deck.keep_open" = "Keep the deck open";
 "settings.deck.keep_open_help" = "Tabs stay on the edge with their labels showing, instead of folding back into the pill when the pointer leaves.";

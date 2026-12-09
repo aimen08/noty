@@ -38,6 +38,7 @@ final class DeckModel: ObservableObject {
     @Published var style: DeckStyle = Settings.deckStyle
     @Published var alwaysShown: Bool = Settings.deckAlwaysShown
     @Published var hideActions: Bool = Settings.deckHideActions
+    @Published var edgeLine: Bool = Settings.deckEdgeLine
     @Published var pillHidden: Bool = Settings.deckPillHidden
     /// DeckGeom reads the scale straight from Settings; this mirror exists purely
     /// so a change to it invalidates the views that measure against it.
@@ -85,6 +86,7 @@ final class DeckModel: ObservableObject {
         style = Settings.deckStyle
         alwaysShown = Settings.deckAlwaysShown
         hideActions = Settings.deckHideActions
+        edgeLine = Settings.deckEdgeLine
         pillHidden = Settings.deckPillHidden
         scale = Settings.deckScale
         fanLimit = Settings.fanLimit

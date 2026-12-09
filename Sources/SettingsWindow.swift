@@ -109,6 +109,7 @@ final class SettingsModel: ObservableObject {
     @Published var alwaysShown: Bool    { didSet { Settings.deckAlwaysShown = alwaysShown; apply() } }
     @Published var pillHidden: Bool     { didSet { Settings.deckPillHidden = pillHidden; apply() } }
     @Published var hideActions: Bool    { didSet { Settings.deckHideActions = hideActions; apply() } }
+    @Published var edgeLine: Bool       { didSet { Settings.deckEdgeLine = edgeLine; apply() } }
     @Published var deckScale: Double    { didSet { Settings.deckScale = deckScale; apply() } }
     @Published var fanLimit: Int        { didSet { Settings.fanLimit = fanLimit; apply() } }
     @Published var onLeftEdge: Bool     { didSet { Settings.deckOnLeftEdge = onLeftEdge; apply() } }
@@ -172,6 +173,7 @@ final class SettingsModel: ObservableObject {
         alwaysShown = Settings.deckAlwaysShown
         pillHidden = Settings.deckPillHidden
         hideActions = Settings.deckHideActions
+        edgeLine = Settings.deckEdgeLine
         deckScale = Settings.deckScale
         fanLimit = Settings.fanLimit
         onLeftEdge = Settings.deckOnLeftEdge
@@ -500,6 +502,9 @@ struct SettingsView: View {
             toggleRow(L10n.text("settings.deck.hide_pill"),
                       help: L10n.text("settings.deck.hide_pill_help"),
                       isOn: $model.pillHidden)
+            toggleRow(L10n.text("settings.deck.edge_line"),
+                      help: L10n.text("settings.deck.edge_line_help"),
+                      isOn: $model.edgeLine)
             // Pointless alongside hover-to-open — the note itself opens — so the
             // row disappears rather than sitting there doing nothing.
             if !model.openOnHover || model.openFloating {

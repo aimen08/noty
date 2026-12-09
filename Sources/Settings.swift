@@ -375,6 +375,12 @@ enum Settings {
     /// With the deck kept open its + and cog buttons sit on screen all day;
     /// this trades them for a quieter edge (issue #36). The menu bar icon and
     /// hotkeys still create notes and open Settings.
+    /// The dashed line the tabs hang from at the screen edge (#55). On by default.
+    static var deckEdgeLine: Bool {
+        get { d.object(forKey: "deckEdgeLine") as? Bool ?? true }
+        set { d.set(newValue, forKey: "deckEdgeLine") }
+    }
+
     static var deckHideActions: Bool {
         get { d.bool(forKey: "deckHideActions") }
         set { d.set(newValue, forKey: "deckHideActions") }

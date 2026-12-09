@@ -213,7 +213,7 @@ struct FanColumn: View {
                 }
             }
             .overlay(alignment: onRight ? .trailing : .leading) {
-                spine.opacity(deck.edgeTabsHidden ? 0 : 1)
+                spine.opacity(deck.edgeTabsHidden || !deck.edgeLine ? 0 : 1)
             }
 
             if let previewNote = activePreviewNote {

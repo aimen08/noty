@@ -1349,10 +1349,12 @@ struct NoteEditorView: View {
     private var gutter: some View {
         gutterBody
             .overlay(alignment: onRight ? .trailing : .leading) {
-                EdgeLine()
-                    .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
-                    .foregroundStyle(pal.ink.opacity(0.22))
-                    .frame(width: 1)
+                if deck.edgeLine {
+                    EdgeLine()
+                        .stroke(style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+                        .foregroundStyle(pal.ink.opacity(0.22))
+                        .frame(width: 1)
+                }
             }
     }
 

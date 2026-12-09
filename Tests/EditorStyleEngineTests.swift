@@ -30,6 +30,7 @@ struct EditorStyleEngineTests {
         testVerticalTabLabelLayout()
         testEdgeTitleColumn()
         testVisibleTabsFitThePanel()
+        testEdgeLineSetting()
         testHideEdgeTabsWhileDocked()
         testLegacyArchiveDefaultsToAutomaticDirection()
         testTextDirectionDatabaseMigration()
@@ -189,6 +190,19 @@ struct EditorStyleEngineTests {
               "a limit at or under five is never lowered")
         check(DeckGeom.fanLimit(preferred: 12, total: 3, panelHeight: short, style: .tabs) == 12,
               "a deck with few notes keeps the setting; there is nothing to fold")
+    }
+
+    /// #55: the dashed edge line can be turned off; it stays on by default.
+    private static func testEdgeLineSetting() {
+        let saved = Settings.deckEdgeLine
+        defer { Settings.deckEdgeLine = saved }
+        // Each test run starts from a fresh isolated defaults suite.
+        check(Settings.deckEdgeLine, "the dashed edge line is on by default")
+        let deck = DeckModel()
+        check(deck.edgeLine, "a new deck draws the edge line by default")
+        Settings.deckEdgeLine = false
+        deck.syncPreferences()
+        check(!deck.edgeLine, "turning the setting off reaches every deck")
     }
 
     private static func testEdgeTitleColumn() {
