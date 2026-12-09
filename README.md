@@ -36,7 +36,9 @@ right-click → Open.
 | **Expanded** | The note slides clear of the deck at full size, level with its own tab, which stays visible behind it | click a tab |
 
 The deck shows **five notes at a time** and puts the rest behind a `+N` tab, which
-opens the full list in a scrolling deck. A `+` button sits in the bottom corner
+opens the full list in a scrolling deck. Settings → Deck → *Visible tabs* raises
+that to as many as twelve; on a screen too short to hold them, the extra tabs
+fold into `+N` instead of running off the edge. A `+` button sits in the bottom corner
 while the deck is open.
 
 Tabs **shingle**: each one is full height but sits only a strip below the one
@@ -259,6 +261,12 @@ export archives carry them as base64, so a round-trip keeps every picture.
 - **Hide the deck completely.** Settings → Deck: nothing shows at rest — no
   pill, no dashes. The edge strip still wakes the tabs on hover. Off by
   default.
+- **Hide the dashed edge line.** Settings → Deck → *Show the dashed edge line*:
+  off, the dotted rule the tabs hang from (and the one along an open note's
+  tab) is not drawn. On by default.
+- **Keep Noty out of the Dock.** Noty only takes a Dock icon while Settings, All
+  Notes or the note wall is open, so Cmd-Tab can find them. Turn off Settings →
+  Deck → *Show Dock icon while a window is open* to never show one.
 - **Pin a note to keep it open.** The pin in a note's header (or `⌘P`) stops it
   being dismissed by anything you did not aim at it — clicking away in another
   app, or leaving it idle. Esc and Close still close it. Pinned tabs carry a dot,
@@ -322,6 +330,12 @@ it is there to be read and pruned by hand, and never syncs back.
 - **Note bodies are encrypted with AES-GCM** (CryptoKit, 256-bit). Titles,
   colours and timestamps stay in plaintext so lists render without unsealing
   every row.
+- **Back up `note.key` with the database.** It sits beside `notes.db` and is the
+  only thing that unlocks it. If it ever goes missing, Noty never makes a new
+  one over your notes: it offers to *Locate note.key…* (checked against your
+  notes before it is used) or to *Start with an empty deck*, which moves the
+  locked notes into a dated `Locked notes` folder rather than deleting them.
+  With iCloud sync on, the synced copies come back on their own.
 - No account, no server, no analytics, no telemetry, no tracking SDKs.
 - **One network request, ever:** Sparkle fetches the appcast to see whether a
   newer version exists. Nothing about your notes is sent — it is a plain GET of
