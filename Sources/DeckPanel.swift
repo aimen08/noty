@@ -163,6 +163,33 @@ enum DeckGeom {
         return pillPad * 2 + CGFloat(n) * dashHeight + CGFloat(n - 1) * dashGap
     }
 
+    /// How many tabs the fan shows before the rest fold into "+N". It starts at
+    /// the Visible tabs setting and comes down while the stack would not fit the
+    /// panel even at its tightest spacing, so a long limit on a short display or
+    /// at a large deck size folds instead of running off the screen. It never
+    /// drops below the five the deck has always shown.
+    static func fanLimit(preferred: Int, total: Int, panelHeight: CGFloat,
+                         style: DeckStyle, showsActions: Bool = true) -> Int {
+        let floor = min(preferred, Settings.defaultFanLimit)
+        var limit = preferred
+        while limit > floor {
+            let shown = max(1, min(total, limit))
+            let hasMore = total > limit
+            let fits: Bool
+            switch style {
+            case .tabs:
+                let reserved = hasMore ? moreTabHeight + tabGap : 0
+                fits = CGFloat(shown) * pitchFloor + tabLap <= panelHeight * heightBudget - reserved
+            case .compact:
+                fits = !layout(panelHeight: panelHeight, count: shown, hasMore: hasMore,
+                               style: .compact, showsActions: showsActions).overflows
+            }
+            if fits { break }
+            limit -= 1
+        }
+        return limit
+    }
+
     static func layout(panelHeight: CGFloat, count: Int, hasMore: Bool,
                        style: DeckStyle, longestLabel: CGFloat = 0,
                        showsActions: Bool = true) -> DeckLayout {

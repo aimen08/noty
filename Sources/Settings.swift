@@ -98,13 +98,16 @@ enum Settings {
         set { d.set(newValue, forKey: "displayTarget") }
     }
 
-    /// Max tabs the fan shows before collapsing the remainder into "+N".
-    /// Five keeps every tab at full size instead of squeezing the deck.
+    /// Settings → Deck → Visible tabs: how many tabs the fan shows before the
+    /// rest fold into "+N". Five, the default, keeps every tab at full size;
+    /// more squeeze them, and `DeckGeom.fanLimit` lowers the number on a panel
+    /// too short to hold them.
     static let fanLimitRange: ClosedRange<Int> = 3...12
+    static let defaultFanLimit = 5
     static var fanLimit: Int {
         get {
             let raw = d.integer(forKey: "fanLimit")
-            return fanLimitRange.contains(raw) ? raw : 5
+            return fanLimitRange.contains(raw) ? raw : defaultFanLimit
         }
         set { d.set(min(max(newValue, fanLimitRange.lowerBound), fanLimitRange.upperBound), forKey: "fanLimit") }
     }

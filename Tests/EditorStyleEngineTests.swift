@@ -29,6 +29,7 @@ struct EditorStyleEngineTests {
         testTextDirectionConfiguration()
         testVerticalTabLabelLayout()
         testEdgeTitleColumn()
+        testVisibleTabsFitThePanel()
         testHideEdgeTabsWhileDocked()
         testLegacyArchiveDefaultsToAutomaticDirection()
         testTextDirectionDatabaseMigration()
@@ -161,6 +162,33 @@ struct EditorStyleEngineTests {
               "a squeezed vertical title must end with an ellipsis")
         check(fitted.reduce(0) { $0 + $1.advance } <= DeckGeom.tabGlyphAdvance * 2.5,
               "fitted vertical title must stay within its strip")
+    }
+
+    /// #59: Visible tabs may ask for more tabs than a short panel can hold at a
+    /// large deck size; the fan folds the rest into "+N" instead of running off
+    /// the screen, and never shows fewer than the old fixed five.
+    private static func testVisibleTabsFitThePanel() {
+        let savedScale = Settings.deckScale
+        defer { Settings.deckScale = savedScale }
+        Settings.deckScale = 1.0
+        check(DeckGeom.fanLimit(preferred: 12, total: 20, panelHeight: 1100, style: .tabs) == 12,
+              "a tall panel shows every tab the setting asks for")
+        check(DeckGeom.fanLimit(preferred: 5, total: 20, panelHeight: 1100, style: .tabs) == 5,
+              "the default is unchanged")
+
+        Settings.deckScale = Settings.deckScaleRange.upperBound
+        let short: CGFloat = 900
+        let limit = DeckGeom.fanLimit(preferred: 12, total: 20, panelHeight: short, style: .tabs)
+        check(limit < 12 && limit >= Settings.defaultFanLimit,
+              "a short panel at the largest size lowers the limit, but not below five (got \(limit))")
+        let lay = DeckGeom.layout(panelHeight: short, count: limit, hasMore: true, style: .tabs)
+        check(CGFloat(limit) * lay.pitch + DeckGeom.tabLap
+              <= short * DeckGeom.heightBudget - DeckGeom.moreTabHeight - DeckGeom.tabGap + 0.5,
+              "the lowered limit fits the panel's tab budget")
+        check(DeckGeom.fanLimit(preferred: 4, total: 20, panelHeight: 100, style: .tabs) == 4,
+              "a limit at or under five is never lowered")
+        check(DeckGeom.fanLimit(preferred: 12, total: 3, panelHeight: short, style: .tabs) == 12,
+              "a deck with few notes keeps the setting; there is nothing to fold")
     }
 
     private static func testEdgeTitleColumn() {
