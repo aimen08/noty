@@ -69,6 +69,7 @@ enum SyncRunnerTests {
     }
 
     final class FakeStore: NoteStoring {
+        var isLoaded = true
         var notes: [Note] = []
         var deleted: [String] = []
 
@@ -167,6 +168,30 @@ enum SyncRunnerTests {
         testLosingTheIndexDoesNotRewriteEverything(check)
         testAQuietPassReadsNothing(check)
         testACopiedFileLandsOnTheDeckAsASecondNote(check)
+        testALockedStoreNeverEmptiesTheFolder(check)
+    }
+
+    /// #58: notes.db was there but note.key was not, so the store loaded no
+    /// notes. A pass planned against that list deleted every synced file — the
+    /// only readable copy the user had left.
+    private static func testALockedStoreNeverEmptiesTheFolder(_ check: Check) {
+        let folder = FakeFolder()
+        let store = FakeStore()
+        store.notes = [note("A", title: "Shopping", body: "milk"),
+                       note("B", title: "Ideas", body: "ship it")]
+
+        withRunner(folder: folder, store: store) { sync, indexURL in
+            sync.syncNow()
+            check(folder.files.count == 2, "precondition: both notes are in the folder")
+
+            // Relaunch with the key gone: same index, nothing loaded.
+            store.notes = []
+            store.isLoaded = false
+            let locked = CloudSync(folder: folder, store: store, indexURL: indexURL)
+            check(locked.syncNow() == false, "a pass must not run while the notes are not loaded")
+            check(folder.removed.isEmpty, "a locked store must never delete files from the folder")
+            check(folder.files.count == 2, "both synced notes must still be in the folder")
+        }
     }
 
     private static func testARenameOnThePhoneDoesNotBreedADuplicate(_ check: Check) {

@@ -254,6 +254,17 @@
 "storage.error_title" = "Noty 无法读取或保存便笺";
 "storage.error_help" = "原始数据已保留。未保存的编辑仍保留在本次会话中。请解决存储问题后重试；Noty 会在退出前重新尝试保存。";
 "storage.import_unsaved" = "部分导入的便笺无法保存。";
+"storage.key_missing_title" = "Noty 无法打开你的便笺";
+"storage.key_missing_body" = "你的便笺仍在这台 Mac 上，但用于解锁它们的 note.key 文件已从“应用程序支持”中的 Noty 文件夹里丢失。\n\n如果你有 note.key 的副本（来自备份或另一台 Mac），请选择“查找 note.key”。否则可以从空便笺栏重新开始：被锁定的便笺会移到旁边的文件夹中，绝不会被删除；已同步到 iCloud 云盘的便笺会自动恢复。";
+"storage.key_locate" = "查找 note.key…";
+"storage.key_locate_message" = "请选择属于这些便笺的 note.key 文件。Noty 会先用你的便笺验证它，再使用它。";
+"storage.key_wrong_title" = "该密钥无法打开这些便笺";
+"storage.key_wrong_body" = "未做任何更改。请选择另一个 note.key 副本，或从空便笺栏重新开始。";
+"storage.key_start_over" = "从空便笺栏开始";
+"storage.key_start_over_title" = "要从空便笺栏开始吗？";
+"storage.key_start_over_body" = "被锁定的便笺及其图片会移到“应用程序支持”中 Noty 文件夹内的“Locked notes”文件夹。不会删除任何内容。如果之后找到了 note.key，该文件夹中的 README 会说明如何恢复。\n\n如果开启了 iCloud 同步，保存在 iCloud 云盘中的便笺会重新添加到新的便笺栏。";
+"storage.cancel" = "取消";
+"storage.locked_readme" = "由于用于解锁这些便笺的 note.key 文件丢失，Noty 无法打开它们。它们被移到了这里，而没有被删除。\n\n找到原始 note.key 后，按以下步骤恢复：\n1. 退出 Noty。\n2. 把 Noty 文件夹（本文件夹的上一级）中现有的文件移到安全的位置。其中包含此后写下的便笺。\n3. 把你的 note.key 放进本文件夹，然后把本文件夹中的所有内容移回 Noty 文件夹。\n4. 打开 Noty。\n";
 "import.invalid_archive" = "此归档无效或使用了不受支持的版本。";
 
 /* Organization and note wall */
