@@ -6,13 +6,13 @@
     <description>Sticky notes that live at the edge of your screen.</description>
     <language>en</language>
     <item>
-      <title>1.10.1</title>
-      <pubDate>Thu, 03 Dec 2026 19:07:10 +0000</pubDate>
-      <sparkle:version>179</sparkle:version>
-      <sparkle:shortVersionString>1.10.1</sparkle:shortVersionString>
+      <title>1.10.2</title>
+      <pubDate>Wed, 09 Dec 2026 06:21:11 +0000</pubDate>
+      <sparkle:version>194</sparkle:version>
+      <sparkle:shortVersionString>1.10.2</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>Noty 1.10.1</p><ul><li>feat(#21): open notes as floating windows; optional idle tuck</li></ul><p>Answered issues:</p><ul><li><a href="https://github.com/aimen08/noty/issues/21">#21</a> Feature ideas: free-floating notes, one-click insert, and per-app notes &mdash; requested by @smart-z</li></ul>]]></description>
-      <enclosure url="https://github.com/aimen08/noty/releases/download/v1.10.1/Noty.dmg" type="application/octet-stream" sparkle:edSignature="laL/0T19PbW9prD4YyIwYcX4n1IdR0iqvJqawcvsVdllFaYe8ByTVU93RIWuoby1asYFecmNUhhsdVt7SpgaDQ==" length="2528128" />
+      <description><![CDATA[<p>Noty 1.10.2</p><ul><li><a href="https://github.com/aimen08/noty/pull/57">#57</a> fix(#56): make font switching propagate reliably across all windows &mdash; @sunimp</li><li><a href="https://github.com/aimen08/noty/pull/59">#59</a> Add a Visible tabs setting to the Deck tab &mdash; @baladante94</li><li><a href="https://github.com/aimen08/noty/pull/60">#60</a> Renumber numbered lists after inserting or deleting an item &mdash; @baladante94</li><li>feat(#53): option to keep Noty out of the Dock entirely</li><li>feat(#55): option to hide the dashed edge line</li><li>fix(#59): fold extra tabs into +N when the panel is too short</li><li>fix(#58): recover from a missing note.key; never sync a locked store</li></ul><p>Answered issues:</p><ul><li><a href="https://github.com/aimen08/noty/issues/53">#53</a> Hide dock icon &mdash; requested by @svh1985</li><li><a href="https://github.com/aimen08/noty/issues/55">#55</a> Option to hide dotted/dashed line when hovering &mdash; requested by @summerjob</li><li><a href="https://github.com/aimen08/noty/issues/56">#56</a> Font switching sometimes does not take effect &mdash; requested by @sunimp</li><li><a href="https://github.com/aimen08/noty/issues/58">#58</a> Missed note.key when Noty re-open &mdash; requested by @wbshawn</li></ul>]]></description>
+      <enclosure url="https://github.com/aimen08/noty/releases/download/v1.10.2/Noty.dmg" type="application/octet-stream" sparkle:edSignature="he7IZ4tnQT7FHkE8lvxcZnQfgd7t/V8U8O797RKYOqqf5ybaHshQIL9NztjnUATmivjbElRGVQL9THHBKR+9Cw==" length="2556659" />
     </item>
   </channel>
 </rss>
