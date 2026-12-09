@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Inserting a numbered item mid-list must shift the items below it and their
@@ -33,5 +34,54 @@ enum OrderedListTests {
 
         let end = OrderedListRenumber.shiftFollowing(in: "1. a\n2. b" as NSString, from: 9, inserted: [3])
         check(end == nil, "inserting at the end has nothing to renumber")
+
+        testEditorRenumbersOnDelete(check)
+        testRefusedDeleteDoesNotRenumberLater(check)
+    }
+
+    private final class Gate: NSObject, NSTextViewDelegate {
+        var allow = true
+        func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange,
+                      replacementString: String?) -> Bool { allow }
+    }
+
+    private static func editor(_ text: String) -> TaskTextView {
+        let storage = NSTextStorage(string: text)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude))
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        let tv = TaskTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 300), textContainer: container)
+        tv.isEditable = true
+        tv.allowsUndo = true
+        return tv
+    }
+
+    /// The whole path a real deletion takes: shouldChangeText, the edit, then
+    /// didChangeText closing the gap.
+    private static func testEditorRenumbersOnDelete(_ check: Check) {
+        let tv = editor("1. a\n2. b\n3. c")
+        tv.setSelectedRange((tv.string as NSString).range(of: "2. b\n"))
+        tv.delete(nil)
+        check(tv.string == "1. a\n2. c", "deleting item 2 in the editor must renumber 3 to 2, got '\(tv.string)'")
+    }
+
+    /// A deletion the delegate refuses never happens, so nothing it planned may
+    /// renumber the list on the next, unrelated edit.
+    private static func testRefusedDeleteDoesNotRenumberLater(_ check: Check) {
+        let tv = editor("1. a\n2. b\n3. c")
+        let gate = Gate()
+        tv.delegate = gate
+        gate.allow = false
+        tv.setSelectedRange((tv.string as NSString).range(of: "2. b\n"))
+        tv.delete(nil)
+        check(tv.string == "1. a\n2. b\n3. c", "a refused deletion must leave the text alone")
+
+        gate.allow = true
+        tv.setSelectedRange(NSRange(location: (tv.string as NSString).length, length: 0))
+        tv.insertText("!", replacementRange: tv.selectedRange())
+        check(tv.string == "1. a\n2. b\n3. c!",
+              "a refused deletion must not renumber the list on a later edit, got '\(tv.string)'")
+        withExtendedLifetime(gate) {}
     }
 }
