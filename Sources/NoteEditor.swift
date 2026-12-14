@@ -431,8 +431,15 @@ final class TaskTextView: NSTextView {
 
                 let newIndent = indent + "  "
                 let newLine = "\(newIndent)\(newNum)\(delimiter)\(separator)\(rest)"
-                if shouldChangeText(in: lineRange, replacementString: newLine) {
-                    storage.replaceCharacters(in: lineRange, with: newLine)
+                // With no item above to nest under, the rest of the list keeps its numbers.
+                var edit = (range: lineRange, text: newLine)
+                if let prev, prev.number.split(separator: ".").count >= currLevel {
+                    edit = OrderedListRenumber.relevel(in: ns, line: lineRange, newLine: newLine,
+                                                       from: currParts.compactMap { Int($0) },
+                                                       to: newNum.split(separator: ".").compactMap { Int($0) })
+                }
+                if shouldChangeText(in: edit.range, replacementString: edit.text) {
+                    storage.replaceCharacters(in: edit.range, with: edit.text)
                     didChangeText()
                     let diff = (newLine as NSString).length - lineRange.length
                     setSelectedRange(NSRange(location: max(lineRange.location, sel.location + diff), length: 0))
@@ -474,8 +481,11 @@ final class TaskTextView: NSTextView {
                     }
 
                     let newLine = "\(newIndent)\(newNum)\(delimiter)\(separator)\(rest)"
-                    if shouldChangeText(in: lineRange, replacementString: newLine) {
-                        storage.replaceCharacters(in: lineRange, with: newLine)
+                    let edit = OrderedListRenumber.relevel(in: ns, line: lineRange, newLine: newLine,
+                                                           from: currParts.compactMap { Int($0) },
+                                                           to: newNum.split(separator: ".").compactMap { Int($0) })
+                    if shouldChangeText(in: edit.range, replacementString: edit.text) {
+                        storage.replaceCharacters(in: edit.range, with: edit.text)
                         didChangeText()
                         let diff = (newLine as NSString).length - lineRange.length
                         setSelectedRange(NSRange(location: max(lineRange.location, sel.location + diff), length: 0))
@@ -1713,6 +1723,66 @@ enum OrderedListRenumber {
 
     private static let pattern = try! NSRegularExpression(
         pattern: "^([ \\t]*)((?:\\d+\\.)*\\d+)([.)])([ \\t]+)(.*)$")
+
+    /// Tab and Shift+Tab move one item to another level. Its sub-items are
+    /// renamed after it, the items it leaves behind close the gap, and the ones
+    /// it joins make room.
+    static func relevel(in ns: NSString, line: NSRange, newLine: String,
+                        from old: [Int], to new: [Int]) -> (range: NSRange, text: String) {
+        guard let oldLast = old.last, let newLast = new.last else { return (line, newLine) }
+        let deeper = new.count > old.count
+        let level = old.count - 1
+        let tailStart = NSMaxRange(ns.lineRange(for: line))
+        var loc = tailStart
+        var out = ""
+        var changed = false
+        var lastChild = 0
+        while loc < ns.length {
+            let full = ns.lineRange(for: NSRange(location: loc, length: 0))
+            var contentEnd = NSMaxRange(full)
+            while contentEnd > full.location, ["\n", "\r"].contains(ns.substring(with: NSRange(location: contentEnd - 1, length: 1))) {
+                contentEnd -= 1
+            }
+            let item = ns.substring(with: NSRange(location: full.location, length: contentEnd - full.location))
+            let l = item as NSString
+            guard let m = pattern.firstMatch(in: item, range: NSRange(location: 0, length: l.length)) else { break }
+            let path = l.substring(with: m.range(at: 2)).split(separator: ".").compactMap { Int($0) }
+            var next = path
+            if path.count > old.count, path.starts(with: old) {
+                lastChild = max(lastChild, path[old.count])
+                next = deeper
+                    ? Array(new.dropLast()) + [newLast + path[old.count]] + Array(path.dropFirst(old.count + 1))
+                    : new + Array(path.dropFirst(old.count))
+            } else if path.count > level, path.starts(with: old.dropLast()), path[level] > oldLast {
+                if deeper {
+                    next[level] -= 1
+                } else {
+                    next = new + [lastChild + path[level] - oldLast] + Array(path.dropFirst(old.count))
+                }
+            } else if !deeper, path.count >= new.count, path.starts(with: new.dropLast()) {
+                if path[new.count - 1] >= newLast { next[new.count - 1] += 1 }
+            } else if !path.starts(with: old.dropLast()) {
+                break
+            }
+            var indent = l.substring(with: m.range(at: 1))
+            let shallower = path.count - next.count
+            if shallower > 0 {
+                for _ in 0..<shallower {
+                    if indent.hasPrefix("\t") { indent.removeFirst() } else { indent = String(indent.dropFirst(2)) }
+                }
+            } else {
+                indent += String(repeating: "  ", count: -shallower)
+            }
+            changed = changed || next != path
+            out += indent + next.map(String.init).joined(separator: ".")
+                + l.substring(from: NSMaxRange(m.range(at: 2)))
+                + ns.substring(with: NSRange(location: contentEnd, length: NSMaxRange(full) - contentEnd))
+            loc = NSMaxRange(full)
+        }
+        guard changed else { return (line, newLine) }
+        let eol = ns.substring(with: NSRange(location: NSMaxRange(line), length: tailStart - NSMaxRange(line)))
+        return (NSRange(location: line.location, length: loc - line.location), newLine + eol + out)
+    }
 
     static func shiftFollowing(in ns: NSString, from start: Int, inserted: [Int]) -> (end: Int, text: String)? {
         guard let value = inserted.last else { return nil }
