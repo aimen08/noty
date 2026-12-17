@@ -11,13 +11,14 @@ import SwiftUI
 /// places showed the tags.)
 enum NoteFormatting {
     enum Command: CaseIterable {
-        case bold, italic, strike
+        case bold, italic, strike, highlight
 
         var marker: String {
             switch self {
             case .bold: "**"
             case .italic: "*"
             case .strike: "~~"
+            case .highlight: "=="
             }
         }
     }
@@ -171,6 +172,7 @@ enum NoteFormatting {
         case .bold:   return [2, 3].contains(stars)
         case .italic: return [1, 3].contains(stars)
         case .strike: return ns.substring(with: NSRange(location: at, length: 2)) == "~~"
+        case .highlight: return ns.substring(with: NSRange(location: at, length: 2)) == "=="
         }
     }
 
@@ -206,9 +208,9 @@ extension EditorBridge {
     }
 }
 
-/// Bold, italic and strikethrough for the workspace editors (Library, note
-/// wall). The deck and floating notes stay bare paper; ⌘B, ⌘I and ⇧⌘X work in
-/// every editor.
+/// Bold, italic, strikethrough and highlight for the workspace editors
+/// (Library, note wall). The deck and floating notes stay bare paper; ⌘B, ⌘I,
+/// ⇧⌘X and ⇧⌘H work in every editor.
 struct NoteFormattingBar: View {
     let bridge: EditorBridge
     var foreground: Color = .primary
@@ -218,6 +220,7 @@ struct NoteFormattingBar: View {
             button("format.bold", "⌘B", "bold", .bold)
             button("format.italic", "⌘I", "italic", .italic)
             button("format.strike", "⇧⌘X", "strikethrough", .strike)
+            button("format.highlight", "⇧⌘H", "highlighter", .highlight)
             Spacer(minLength: 0)
         }
         .font(.system(size: 12)).foregroundStyle(foreground)

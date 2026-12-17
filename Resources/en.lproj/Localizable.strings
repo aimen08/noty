@@ -318,8 +318,9 @@
 "format.bold" = "Bold";
 "format.italic" = "Italic";
 "format.strike" = "Strikethrough";
+"format.highlight" = "Highlight";
 "format.undo" = "Text formatting";
-"format.scope" = "Wraps the selection in Markdown: **bold**, *italic* or ~~strikethrough~~. Use it again to remove it.";
+"format.scope" = "Wraps the selection in Markdown: **bold**, *italic*, ~~strikethrough~~ or ==highlight==. Use it again to remove it.";
 "note.window_menu" = "Window";
 "note.maximize" = "Maximize Note";
 "note.restore_size" = "Restore Size";

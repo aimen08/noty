@@ -125,6 +125,48 @@ final class HidingLayoutManager: NSLayoutManager {
                             font: aFont, forGlyphRange: glyphRange)
         }
     }
+
+    /// The panel behind a fenced code block (#61), full width and under the
+    /// selection, which super draws on top.
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        drawCodePanels(forGlyphRange: glyphsToShow, at: origin)
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+    }
+
+    private func drawCodePanels(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        guard let storage = textStorage, storage.length > 0, glyphsToShow.length > 0 else { return }
+        let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        storage.enumerateAttribute(.notyCodeBlock, in: chars) { value, range, _ in
+            guard let tag = value as? CodeBlockTag else { return }
+            let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard glyphs.length > 0 else { return }
+            let first = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
+            let last = lineFragmentRect(forGlyphAt: NSMaxRange(glyphs) - 1, effectiveRange: nil)
+            // Exactly the lines being drawn, so a block drawn in two passes
+            // never gets its translucent fill painted twice where they meet.
+            let area = NSRect(x: first.minX, y: first.minY,
+                              width: first.width, height: last.maxY - first.minY)
+                .offsetBy(dx: origin.x, dy: origin.y)
+            // Round only the block's real ends: one that continues past the
+            // lines drawn here gets its corners pushed out of the clip.
+            let radius: CGFloat = 5
+            var panel = area.insetBy(dx: 1, dy: 0)
+            if range.location > 0,
+               storage.attribute(.notyCodeBlock, at: range.location - 1, effectiveRange: nil) as? CodeBlockTag === tag {
+                panel.origin.y -= radius * 2
+                panel.size.height += radius * 2
+            }
+            if NSMaxRange(range) < storage.length,
+               storage.attribute(.notyCodeBlock, at: NSMaxRange(range), effectiveRange: nil) as? CodeBlockTag === tag {
+                panel.size.height += radius * 2
+            }
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: area).addClip()
+            tag.fill.setFill()
+            NSBezierPath(roundedRect: panel, xRadius: radius, yRadius: radius).fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+    }
 }
 
 // MARK: - NSTextView wrapper
@@ -151,6 +193,7 @@ final class TaskTextView: NSTextView {
     @objc func notyToggleBold(_ sender: Any?) { applyFormatting(.bold) }
     @objc func notyToggleItalic(_ sender: Any?) { applyFormatting(.italic) }
     @objc func notyToggleStrike(_ sender: Any?) { applyFormatting(.strike) }
+    @objc func notyToggleHighlight(_ sender: Any?) { applyFormatting(.highlight) }
 
     override func shouldChangeText(in affectedCharRange: NSRange,
                                    replacementString: String?) -> Bool {
@@ -827,7 +870,7 @@ final class TaskTextView: NSTextView {
     /// whenever the clipboard can provide an image.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         if [#selector(notyToggleBold(_:)), #selector(notyToggleItalic(_:)),
-            #selector(notyToggleStrike(_:))].contains(item.action) {
+            #selector(notyToggleStrike(_:)), #selector(notyToggleHighlight(_:))].contains(item.action) {
             return isEditable && !hasMarkedText()
         }
         if (item.action == #selector(paste(_:)) || item.action == #selector(pasteAsPlainText(_:))),
@@ -1217,6 +1260,17 @@ struct NoteTextView: NSViewRepresentable {
             let location = min(selection.location == NSNotFound ? length : selection.location, length)
             return NSRange(location: location,
                            length: min(selection.length, length - location))
+        }
+
+        /// Code is not prose: no red underlines under the identifiers in a
+        /// fenced block.
+        func textView(_ textView: NSTextView, shouldSetSpellingState value: Int,
+                      range affectedCharRange: NSRange) -> Int {
+            guard value != 0, let storage = textView.textStorage,
+                  affectedCharRange.location < storage.length else { return value }
+            let inCode = storage.attribute(.notyCodeBlock, at: affectedCharRange.location,
+                                           effectiveRange: nil) != nil
+            return inCode ? 0 : value
         }
 
         /// Return on a task line starts the next task; on an empty one, ends the list.

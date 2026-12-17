@@ -310,6 +310,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         format.addItem(withTitle: L10n.text("format.italic"), action: #selector(TaskTextView.notyToggleItalic(_:)), keyEquivalent: "i")
         let strike = format.addItem(withTitle: L10n.text("format.strike"), action: #selector(TaskTextView.notyToggleStrike(_:)), keyEquivalent: "x")
         strike.keyEquivalentModifierMask = [.command, .shift]
+        let highlight = format.addItem(withTitle: L10n.text("format.highlight"), action: #selector(TaskTextView.notyToggleHighlight(_:)), keyEquivalent: "h")
+        highlight.keyEquivalentModifierMask = [.command, .shift]
         formatItem.submenu = format
         main.addItem(formatItem)
 

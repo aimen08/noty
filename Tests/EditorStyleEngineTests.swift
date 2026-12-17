@@ -46,6 +46,7 @@ struct EditorStyleEngineTests {
         PersistenceTests.run { check($0, $1) }
         OrganizationTests.run { check($0, $1) }
         FormattingTests.run { check($0, $1) }
+        CodeBlockTests.run { check($0, $1) }
         GlobalSearchTests.run { check($0, $1) }
         testFontSwitchingConsistency()
 

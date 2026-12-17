@@ -318,8 +318,9 @@
 "format.bold" = "粗体";
 "format.italic" = "斜体";
 "format.strike" = "删除线";
+"format.highlight" = "高亮";
 "format.undo" = "文本格式";
-"format.scope" = "用 Markdown 标记包住所选文字：**粗体**、*斜体*、~~删除线~~。再按一次即可移除。";
+"format.scope" = "用 Markdown 标记包住所选文字：**粗体**、*斜体*、~~删除线~~、==高亮==。再按一次即可移除。";
 "note.window_menu" = "窗口";
 "note.maximize" = "放大便签";
 "note.restore_size" = "恢复原尺寸";

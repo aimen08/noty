@@ -120,13 +120,25 @@ accessory app draws no menu bar.
 ## Text formatting
 
 Formatting is Markdown. Select text and press `⌘B` for **bold**, `⌘I` for
-*italic* or `⇧⌘X` for ~~strikethrough~~ — Noty wraps it in `**`, `*` or `~~`,
-and the same key unwraps it again. Across several lines each line is wrapped
+*italic*, `⇧⌘X` for ~~strikethrough~~ or `⇧⌘H` to highlight — Noty wraps it in
+`**`, `*`, `~~` or `==`, and the same key unwraps it again. Across several lines each line is wrapped
 on its own, after its list, task or heading marker, so lists stay lists. With
 nothing selected you get an empty pair with the cursor inside. All Notes and
 the note wall also have a formatting bar. Because the markers are the text,
 a formatted note reads the same in the synced `.md` files, on a phone and in
 older versions of Noty. Import uses `⇧⌘I`.
+
+A long list item wraps under its own text, not under its bullet, number or
+checkbox.
+
+Code goes between fences — ` ``` ` on a line of its own, optionally followed by
+the language (` ```python `), and ` ``` ` again to close. The block is set in
+monospace on a panel of its own, Markdown inside it is left alone, and code in
+Swift, Python, JavaScript/TypeScript, shell, Go, Rust, C/C++/Objective-C, Java,
+Kotlin, C#, Ruby, PHP, SQL, HTML/XML, CSS, JSON, YAML and Dockerfiles gets its
+keywords, strings, numbers and comments coloured. Other languages get the
+common basics; a block with no language is left uncoloured. The fences are
+ordinary text, so the note stays plain Markdown everywhere else.
 
 The system emoji picker (`⌃⌘Space`) and input-method candidate windows are
 treated as part of editing: choosing a character keeps the edge note open.
@@ -225,8 +237,8 @@ export archives carry them as base64, so a round-trip keeps every picture.
   title, checklist progress and content snippet without opening the full note.
   Turning on open-on-hover replaces it — the note itself opens instead.
 - **Markdown as you type.** `# headings`, `**bold**`, `*italic*`, `` `code` ``,
-  `~~struck~~`, `> quotes`, `- bullets` and `[links](https://example.com)` are
-  styled in place. Markers are hidden on every line but the one the caret is on,
+  `~~struck~~`, `==highlights==`, `> quotes`, `- bullets`, fenced code blocks
+  and `[links](https://example.com)` are styled in place. Markers are hidden on every line but the one the caret is on,
   which shows them dimmed so they can still be edited — the stored text is
   exactly what you typed and exports unchanged.
 - **⌘-click a link to open it.** A plain click still places the caret, since a
@@ -465,6 +477,8 @@ Sources/
   DeckController.swift  one deck per display + the state machine
   DeckViews.swift       pill, fan, tabs, the 45 ms stagger
   NoteEditor.swift      NSTextView bridge, find, 250 ms autosave
+  EditorStyleEngine.swift line-scoped Markdown styling, list hanging indents
+  CodeBlocks.swift      fenced code blocks: scanner, highlighter, palette
   LibraryWindow.swift   All Notes / Archive
   NoteOrganization.swift Search scopes, filters, ordering and import fingerprints
   OrganizationSheet.swift Project and tag editing, including batch operations
