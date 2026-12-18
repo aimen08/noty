@@ -46,6 +46,10 @@ enum EditorStyleEngine {
     private static let code = try! NSRegularExpression(pattern: "`([^`\\n]+)`")
     private static let struck = try! NSRegularExpression(
         pattern: "~~(?=\\S)(.+?)(?<=\\S)~~")
+    /// `==highlight==`, as Obsidian, Bear and iA Writer write it. A run of
+    /// equals signs on its own (a setext underline, `a === b`) is not one.
+    private static let highlight = try! NSRegularExpression(
+        pattern: "(?<!=)==(?=[^\\s=])(.+?)(?<=[^\\s=])==(?!=)")
     private static let quote = try! NSRegularExpression(
         pattern: "^(>[ \\t]?)(.*)$", options: [.anchorsMatchLines])
     private static let bullet = try! NSRegularExpression(
@@ -112,8 +116,14 @@ enum EditorStyleEngine {
                                      .paragraphStyle: paragraphStyle]
 
         guard let storage = textView.textStorage else { return [] }
-        let planned = normalizedStyleRanges(ranges, length: storage.length)
+        var planned = normalizedStyleRanges(ranges, length: storage.length)
         guard !planned.isEmpty else { return [] }
+        var blocks: [CodeBlock] = []
+        if markdownEnabled, CodeBlocks.involved(planned, in: storage) {
+            blocks = CodeBlocks.scan(storage.mutableString)
+            planned = CodeBlocks.widen(planned, blocks: blocks, in: storage, ink: ink)
+        }
+        let palette = blocks.isEmpty ? nil : CodePalette(ink: ink)
 
         for range in planned {
             // Process disjoint ranges separately. NSTextStorage coalesces edits
@@ -124,6 +134,7 @@ enum EditorStyleEngine {
             storage.removeAttribute(.obliqueness, range: range)
             storage.removeAttribute(.backgroundColor, range: range)
             storage.removeAttribute(.notyHidden, range: range)
+            storage.removeAttribute(.notyCodeBlock, range: range)
             // Both belong to links. Styling is line-scoped, so an attribute left
             // behind when the syntax around it is deleted never gets cleaned up
             // by a later pass — the line would stay underlined and clickable.
@@ -131,15 +142,32 @@ enum EditorStyleEngine {
             storage.removeAttribute(.link, range: range)
             storage.addAttribute(.foregroundColor, value: ink, range: range)
             storage.addAttribute(.font, value: font, range: range)
-            applyParagraphStyles(to: storage, range: range, direction: textDirection, bodyFont: font)
+            let code = blocks.filter { NSIntersectionRange($0.range, range).length > 0 }
+            applyParagraphStyles(to: storage, range: range, direction: textDirection,
+                                 bodyFont: font, code: code)
 
-            let fragment = storage.mutableString.substring(with: range)
-            if markdownEnabled {
-                markdown(storage, fragment, offset: range.location, ink: ink,
-                         size: size, revealing: activeLine, bodyFont: bodyFont)
+            // Markdown means nothing inside a code block: `**` there is two
+            // asterisks. Prose is styled around the blocks, code within them.
+            func prose(_ part: NSRange) {
+                guard part.length > 0 else { return }
+                let fragment = storage.mutableString.substring(with: part)
+                if markdownEnabled {
+                    markdown(storage, fragment, offset: part.location, ink: ink,
+                             size: size, revealing: activeLine, bodyFont: bodyFont)
+                }
+                styleCompletedTasks(storage, fragment, offset: part.location,
+                                    ink: ink, isCompletedTask: isCompletedTask)
             }
-            styleCompletedTasks(storage, fragment, offset: range.location,
-                                ink: ink, isCompletedTask: isCompletedTask)
+            var cursor = range.location
+            for block in code {
+                let inside = NSIntersectionRange(block.range, range)
+                prose(NSRange(location: cursor, length: inside.location - cursor))
+                if let palette {
+                    styleCode(block, within: inside, in: storage, size: size, palette: palette)
+                }
+                cursor = NSMaxRange(inside)
+            }
+            prose(NSRange(location: cursor, length: NSMaxRange(range) - cursor))
             storage.endEditing()
 
             // Hidden markers require glyph regeneration, but only for the lines
@@ -156,16 +184,13 @@ enum EditorStyleEngine {
 
     /// Apply Automatic independently to every paragraph so mixed-language
     /// notes can contain both English and Arabic/Hebrew paragraphs naturally.
+    /// List items also get a hanging indent here, so a wrapped item lines up
+    /// under its own text rather than under its bullet (#62).
     private static func applyParagraphStyles(to storage: NSTextStorage,
                                              range: NSRange,
                                              direction: NoteTextDirection,
-                                             bodyFont: NSFont) {
-        guard direction == .automatic else {
-            let styled = adaptiveSpacing(for: bodyFont, base: direction.paragraphStyle)
-            storage.addAttribute(.paragraphStyle, value: styled, range: range)
-            return
-        }
-
+                                             bodyFont: NSFont,
+                                             code: [CodeBlock] = []) {
         let text = storage.mutableString
         let upperBound = NSMaxRange(range)
         var location = range.location
@@ -173,8 +198,18 @@ enum EditorStyleEngine {
             let paragraph = text.paragraphRange(for: NSRange(location: location, length: 0))
             let target = NSIntersectionRange(paragraph, range)
             guard target.length > 0 else { break }
+            let isCode = code.contains { NSLocationInRange(paragraph.location, $0.range) }
             let contents = text.substring(with: paragraph)
-            let styled = adaptiveSpacing(for: bodyFont, base: direction.paragraphStyle(for: contents))
+            let base: NSParagraphStyle
+            if isCode {
+                // Code reads left to right whatever language the note is in.
+                base = NoteTextDirection.leftToRight.paragraphStyle
+            } else {
+                base = direction == .automatic
+                    ? direction.paragraphStyle(for: contents) : direction.paragraphStyle
+            }
+            let styled = adaptiveSpacing(for: bodyFont, base: base,
+                                         hanging: isCode ? 0 : hangingIndent(for: contents, font: bodyFont))
             storage.addAttribute(.paragraphStyle,
                                  value: styled,
                                  range: target)
@@ -182,8 +217,38 @@ enum EditorStyleEngine {
         }
     }
 
-    private static func adaptiveSpacing(for font: NSFont, base: NSParagraphStyle) -> NSParagraphStyle {
+    /// A bullet, number or checkbox and the space after it, with any
+    /// indentation before — everything a wrapped line should clear.
+    private static let listLead = try! NSRegularExpression(
+        pattern: "^[ \\t]*(?:[-*+](?:[ \\t]+\\[[ xX]\\])?|(?:\\d+\\.)*\\d+[.)]|[\u{2610}\u{2611}])[ \\t]+")
+
+    private static var leadWidths: [String: CGFloat] = [:]
+
+    /// How far a list item's wrapped lines are indented: the width of its
+    /// marker, measured in the font it is drawn in. Zero for anything else.
+    static func hangingIndent(for paragraph: String, font: NSFont) -> CGFloat {
+        let ns = paragraph as NSString
+        // Most paragraphs are prose; one character rules them out before the
+        // expression runs.
+        guard let first = paragraph.first(where: { $0 != " " && $0 != "\t" }),
+              "-*+☐☑".contains(first) || first.isASCII && first.isNumber else { return 0 }
+        guard let match = listLead.firstMatch(
+            in: paragraph, range: NSRange(location: 0, length: min(ns.length, 256))) else { return 0 }
+        let lead = ns.substring(with: match.range)
+        let key = "\(font.fontName)|\(font.pointSize)|\(lead)"
+        if let known = leadWidths[key] { return known }
+        let measured = NSAttributedString(string: lead, attributes: [.font: font]).size().width
+        // A pathologically deep indent must not leave wrapped lines no room.
+        let width = min(measured, font.pointSize * 12)
+        if leadWidths.count > 512 { leadWidths.removeAll() }
+        leadWidths[key] = width
+        return width
+    }
+
+    private static func adaptiveSpacing(for font: NSFont, base: NSParagraphStyle,
+                                        hanging: CGFloat = 0) -> NSParagraphStyle {
         let style = (base.mutableCopy() as! NSMutableParagraphStyle)
+        style.headIndent = hanging
         // Proportional line spacing: gentle for standard Latin metrics,
         // slightly more for tall fonts (CJK, high-ascender scripts).
         let ratio = (font.ascender - font.descender) / font.pointSize
@@ -201,7 +266,7 @@ enum EditorStyleEngine {
     /// The only characters any of the expressions below can match on. A link
     /// needs its opening bracket, and nothing else in a URL is Markdown at all —
     /// leaving `[` out here silently switched links off.
-    private static let markdownChars = CharacterSet(charactersIn: "*_`~#>-+[")
+    private static let markdownChars = CharacterSet(charactersIn: "*_`~#>-+[=")
 
     private static func markdown(_ storage: NSTextStorage, _ fragment: String,
                                  offset: Int, ink: NSColor, size: CGFloat,
@@ -303,6 +368,12 @@ enum EditorStyleEngine {
             dim(NSRange(location: match.range.location, length: 2))
             dim(NSRange(location: match.range.upperBound - 2, length: 2))
         }
+        each(highlight) { match in
+            storage.addAttribute(.backgroundColor, value: highlightFill(ink: ink),
+                                 range: global(match.range(at: 1)))
+            dim(NSRange(location: match.range.location, length: 2))
+            dim(NSRange(location: match.range.upperBound - 2, length: 2))
+        }
         each(quote) { match in
             storage.addAttribute(.foregroundColor, value: ink.withAlphaComponent(0.62),
                                  range: global(match.range))
@@ -313,6 +384,47 @@ enum EditorStyleEngine {
         each(bullet) { match in
             storage.addAttribute(.foregroundColor, value: ink.withAlphaComponent(0.5),
                                  range: global(match.range(at: 1)))
+        }
+    }
+
+    /// A fenced block: monospace throughout, faint fences, coloured code. The
+    /// panel behind it is drawn by HidingLayoutManager from the tag.
+    ///
+    /// `range` may be only part of the block — the lines an edit touched. The
+    /// block is tokenised whole, since a comment or string can start above
+    /// them, but only those lines are written, and they keep the tag the rest
+    /// of the block already carries so it stays one block.
+    private static func styleCode(_ block: CodeBlock, within range: NSRange,
+                                  in storage: NSTextStorage, size: CGFloat,
+                                  palette: CodePalette) {
+        let mono = NSFont.monospacedSystemFont(ofSize: size - 0.5, weight: .regular)
+        storage.addAttribute(.font, value: mono, range: range)
+        var tag: CodeBlockTag?
+        if range != block.range {
+            let elsewhere = range.location > block.range.location ? block.range.location : NSMaxRange(range)
+            tag = storage.attribute(.notyCodeBlock, at: elsewhere, effectiveRange: nil) as? CodeBlockTag
+        }
+        if tag?.language != block.language { tag = nil }
+        storage.addAttribute(.notyCodeBlock,
+                             value: tag ?? CodeBlockTag(language: block.language, fill: palette.fill),
+                             range: range)
+        let body = NSIntersectionRange(block.body, range)
+        let fences = [NSRange(location: range.location, length: max(0, block.body.location - range.location)),
+                      NSRange(location: NSMaxRange(block.body),
+                              length: max(0, NSMaxRange(range) - NSMaxRange(block.body)))]
+        for fence in fences where fence.length > 0 {
+            storage.addAttribute(.foregroundColor, value: palette.fence, range: fence)
+        }
+        guard body.length > 0, let grammar = CodeHighlighter.grammar(for: block.language) else { return }
+        let strong = NSFont.monospacedSystemFont(ofSize: size - 0.5, weight: .semibold)
+        for token in CodeHighlighter.tokens(in: storage.mutableString, range: block.body, grammar: grammar) {
+            let part = NSIntersectionRange(token.range, body)
+            guard part.length > 0 else { continue }
+            if token.kind == .keyword {
+                storage.addAttributes([.foregroundColor: palette.keyword, .font: strong], range: part)
+            } else {
+                storage.addAttribute(.foregroundColor, value: palette.color(for: token.kind), range: part)
+            }
         }
     }
 
@@ -329,6 +441,13 @@ enum EditorStyleEngine {
             storage.addAttribute(.foregroundColor,
                                  value: ink.withAlphaComponent(0.45), range: global)
         }
+    }
+
+    /// A band of the note's own ink. Every paper is a different pastel — a
+    /// yellow marker would vanish on Lemon — and the ink is a deep shade of
+    /// the paper, so a wash of it reads as a highlighter on all of them.
+    static func highlightFill(ink: NSColor) -> NSColor {
+        ink.withAlphaComponent(0.17)
     }
 
     private static func heavier(_ size: CGFloat, bodyFont: FontProvider) -> NSFont {

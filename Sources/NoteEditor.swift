@@ -125,6 +125,48 @@ final class HidingLayoutManager: NSLayoutManager {
                             font: aFont, forGlyphRange: glyphRange)
         }
     }
+
+    /// The panel behind a fenced code block (#61), full width and under the
+    /// selection, which super draws on top.
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        drawCodePanels(forGlyphRange: glyphsToShow, at: origin)
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+    }
+
+    private func drawCodePanels(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        guard let storage = textStorage, storage.length > 0, glyphsToShow.length > 0 else { return }
+        let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        storage.enumerateAttribute(.notyCodeBlock, in: chars) { value, range, _ in
+            guard let tag = value as? CodeBlockTag else { return }
+            let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            guard glyphs.length > 0 else { return }
+            let first = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
+            let last = lineFragmentRect(forGlyphAt: NSMaxRange(glyphs) - 1, effectiveRange: nil)
+            // Exactly the lines being drawn, so a block drawn in two passes
+            // never gets its translucent fill painted twice where they meet.
+            let area = NSRect(x: first.minX, y: first.minY,
+                              width: first.width, height: last.maxY - first.minY)
+                .offsetBy(dx: origin.x, dy: origin.y)
+            // Round only the block's real ends: one that continues past the
+            // lines drawn here gets its corners pushed out of the clip.
+            let radius: CGFloat = 5
+            var panel = area.insetBy(dx: 1, dy: 0)
+            if range.location > 0,
+               storage.attribute(.notyCodeBlock, at: range.location - 1, effectiveRange: nil) as? CodeBlockTag === tag {
+                panel.origin.y -= radius * 2
+                panel.size.height += radius * 2
+            }
+            if NSMaxRange(range) < storage.length,
+               storage.attribute(.notyCodeBlock, at: NSMaxRange(range), effectiveRange: nil) as? CodeBlockTag === tag {
+                panel.size.height += radius * 2
+            }
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(rect: area).addClip()
+            tag.fill.setFill()
+            NSBezierPath(roundedRect: panel, xRadius: radius, yRadius: radius).fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+    }
 }
 
 // MARK: - NSTextView wrapper
@@ -151,6 +193,7 @@ final class TaskTextView: NSTextView {
     @objc func notyToggleBold(_ sender: Any?) { applyFormatting(.bold) }
     @objc func notyToggleItalic(_ sender: Any?) { applyFormatting(.italic) }
     @objc func notyToggleStrike(_ sender: Any?) { applyFormatting(.strike) }
+    @objc func notyToggleHighlight(_ sender: Any?) { applyFormatting(.highlight) }
 
     override func shouldChangeText(in affectedCharRange: NSRange,
                                    replacementString: String?) -> Bool {
@@ -431,8 +474,15 @@ final class TaskTextView: NSTextView {
 
                 let newIndent = indent + "  "
                 let newLine = "\(newIndent)\(newNum)\(delimiter)\(separator)\(rest)"
-                if shouldChangeText(in: lineRange, replacementString: newLine) {
-                    storage.replaceCharacters(in: lineRange, with: newLine)
+                // With no item above to nest under, the rest of the list keeps its numbers.
+                var edit = (range: lineRange, text: newLine)
+                if let prev, prev.number.split(separator: ".").count >= currLevel {
+                    edit = OrderedListRenumber.relevel(in: ns, line: lineRange, newLine: newLine,
+                                                       from: currParts.compactMap { Int($0) },
+                                                       to: newNum.split(separator: ".").compactMap { Int($0) })
+                }
+                if shouldChangeText(in: edit.range, replacementString: edit.text) {
+                    storage.replaceCharacters(in: edit.range, with: edit.text)
                     didChangeText()
                     let diff = (newLine as NSString).length - lineRange.length
                     setSelectedRange(NSRange(location: max(lineRange.location, sel.location + diff), length: 0))
@@ -474,8 +524,11 @@ final class TaskTextView: NSTextView {
                     }
 
                     let newLine = "\(newIndent)\(newNum)\(delimiter)\(separator)\(rest)"
-                    if shouldChangeText(in: lineRange, replacementString: newLine) {
-                        storage.replaceCharacters(in: lineRange, with: newLine)
+                    let edit = OrderedListRenumber.relevel(in: ns, line: lineRange, newLine: newLine,
+                                                           from: currParts.compactMap { Int($0) },
+                                                           to: newNum.split(separator: ".").compactMap { Int($0) })
+                    if shouldChangeText(in: edit.range, replacementString: edit.text) {
+                        storage.replaceCharacters(in: edit.range, with: edit.text)
                         didChangeText()
                         let diff = (newLine as NSString).length - lineRange.length
                         setSelectedRange(NSRange(location: max(lineRange.location, sel.location + diff), length: 0))
@@ -817,7 +870,7 @@ final class TaskTextView: NSTextView {
     /// whenever the clipboard can provide an image.
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
         if [#selector(notyToggleBold(_:)), #selector(notyToggleItalic(_:)),
-            #selector(notyToggleStrike(_:))].contains(item.action) {
+            #selector(notyToggleStrike(_:)), #selector(notyToggleHighlight(_:))].contains(item.action) {
             return isEditable && !hasMarkedText()
         }
         if (item.action == #selector(paste(_:)) || item.action == #selector(pasteAsPlainText(_:))),
@@ -1207,6 +1260,17 @@ struct NoteTextView: NSViewRepresentable {
             let location = min(selection.location == NSNotFound ? length : selection.location, length)
             return NSRange(location: location,
                            length: min(selection.length, length - location))
+        }
+
+        /// Code is not prose: no red underlines under the identifiers in a
+        /// fenced block.
+        func textView(_ textView: NSTextView, shouldSetSpellingState value: Int,
+                      range affectedCharRange: NSRange) -> Int {
+            guard value != 0, let storage = textView.textStorage,
+                  affectedCharRange.location < storage.length else { return value }
+            let inCode = storage.attribute(.notyCodeBlock, at: affectedCharRange.location,
+                                           effectiveRange: nil) != nil
+            return inCode ? 0 : value
         }
 
         /// Return on a task line starts the next task; on an empty one, ends the list.
@@ -1713,6 +1777,66 @@ enum OrderedListRenumber {
 
     private static let pattern = try! NSRegularExpression(
         pattern: "^([ \\t]*)((?:\\d+\\.)*\\d+)([.)])([ \\t]+)(.*)$")
+
+    /// Tab and Shift+Tab move one item to another level. Its sub-items are
+    /// renamed after it, the items it leaves behind close the gap, and the ones
+    /// it joins make room.
+    static func relevel(in ns: NSString, line: NSRange, newLine: String,
+                        from old: [Int], to new: [Int]) -> (range: NSRange, text: String) {
+        guard let oldLast = old.last, let newLast = new.last else { return (line, newLine) }
+        let deeper = new.count > old.count
+        let level = old.count - 1
+        let tailStart = NSMaxRange(ns.lineRange(for: line))
+        var loc = tailStart
+        var out = ""
+        var changed = false
+        var lastChild = 0
+        while loc < ns.length {
+            let full = ns.lineRange(for: NSRange(location: loc, length: 0))
+            var contentEnd = NSMaxRange(full)
+            while contentEnd > full.location, ["\n", "\r"].contains(ns.substring(with: NSRange(location: contentEnd - 1, length: 1))) {
+                contentEnd -= 1
+            }
+            let item = ns.substring(with: NSRange(location: full.location, length: contentEnd - full.location))
+            let l = item as NSString
+            guard let m = pattern.firstMatch(in: item, range: NSRange(location: 0, length: l.length)) else { break }
+            let path = l.substring(with: m.range(at: 2)).split(separator: ".").compactMap { Int($0) }
+            var next = path
+            if path.count > old.count, path.starts(with: old) {
+                lastChild = max(lastChild, path[old.count])
+                next = deeper
+                    ? Array(new.dropLast()) + [newLast + path[old.count]] + Array(path.dropFirst(old.count + 1))
+                    : new + Array(path.dropFirst(old.count))
+            } else if path.count > level, path.starts(with: old.dropLast()), path[level] > oldLast {
+                if deeper {
+                    next[level] -= 1
+                } else {
+                    next = new + [lastChild + path[level] - oldLast] + Array(path.dropFirst(old.count))
+                }
+            } else if !deeper, path.count >= new.count, path.starts(with: new.dropLast()) {
+                if path[new.count - 1] >= newLast { next[new.count - 1] += 1 }
+            } else if !path.starts(with: old.dropLast()) {
+                break
+            }
+            var indent = l.substring(with: m.range(at: 1))
+            let shallower = path.count - next.count
+            if shallower > 0 {
+                for _ in 0..<shallower {
+                    if indent.hasPrefix("\t") { indent.removeFirst() } else { indent = String(indent.dropFirst(2)) }
+                }
+            } else {
+                indent += String(repeating: "  ", count: -shallower)
+            }
+            changed = changed || next != path
+            out += indent + next.map(String.init).joined(separator: ".")
+                + l.substring(from: NSMaxRange(m.range(at: 2)))
+                + ns.substring(with: NSRange(location: contentEnd, length: NSMaxRange(full) - contentEnd))
+            loc = NSMaxRange(full)
+        }
+        guard changed else { return (line, newLine) }
+        let eol = ns.substring(with: NSRange(location: NSMaxRange(line), length: tailStart - NSMaxRange(line)))
+        return (NSRange(location: line.location, length: loc - line.location), newLine + eol + out)
+    }
 
     static func shiftFollowing(in ns: NSString, from start: Int, inserted: [Int]) -> (end: Int, text: String)? {
         guard let value = inserted.last else { return nil }
