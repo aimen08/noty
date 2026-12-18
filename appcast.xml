@@ -6,13 +6,13 @@
     <description>Sticky notes that live at the edge of your screen.</description>
     <language>en</language>
     <item>
-      <title>1.10.2</title>
-      <pubDate>Wed, 09 Dec 2026 06:21:11 +0000</pubDate>
-      <sparkle:version>194</sparkle:version>
-      <sparkle:shortVersionString>1.10.2</sparkle:shortVersionString>
+      <title>1.10.3</title>
+      <pubDate>Fri, 18 Dec 2026 09:04:10 +0000</pubDate>
+      <sparkle:version>199</sparkle:version>
+      <sparkle:shortVersionString>1.10.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[<p>Noty 1.10.2</p><ul><li><a href="https://github.com/aimen08/noty/pull/57">#57</a> fix(#56): make font switching propagate reliably across all windows &mdash; @sunimp</li><li><a href="https://github.com/aimen08/noty/pull/59">#59</a> Add a Visible tabs setting to the Deck tab &mdash; @baladante94</li><li><a href="https://github.com/aimen08/noty/pull/60">#60</a> Renumber numbered lists after inserting or deleting an item &mdash; @baladante94</li><li>feat(#53): option to keep Noty out of the Dock entirely</li><li>feat(#55): option to hide the dashed edge line</li><li>fix(#59): fold extra tabs into +N when the panel is too short</li><li>fix(#58): recover from a missing note.key; never sync a locked store</li></ul><p>Answered issues:</p><ul><li><a href="https://github.com/aimen08/noty/issues/53">#53</a> Hide dock icon &mdash; requested by @svh1985</li><li><a href="https://github.com/aimen08/noty/issues/55">#55</a> Option to hide dotted/dashed line when hovering &mdash; requested by @summerjob</li><li><a href="https://github.com/aimen08/noty/issues/56">#56</a> Font switching sometimes does not take effect &mdash; requested by @sunimp</li><li><a href="https://github.com/aimen08/noty/issues/58">#58</a> Missed note.key when Noty re-open &mdash; requested by @wbshawn</li></ul>]]></description>
-      <enclosure url="https://github.com/aimen08/noty/releases/download/v1.10.2/Noty.dmg" type="application/octet-stream" sparkle:edSignature="he7IZ4tnQT7FHkE8lvxcZnQfgd7t/V8U8O797RKYOqqf5ybaHshQIL9NztjnUATmivjbElRGVQL9THHBKR+9Cw==" length="2556659" />
+      <description><![CDATA[<p>Noty 1.10.3</p><ul><li><a href="https://github.com/aimen08/noty/pull/64">#64</a> Renumber numbered lists on Tab and Shift+Tab &mdash; @baladante94</li><li>feat: code blocks with syntax highlighting, hanging list indents, ==highlight==</li></ul><p>Answered issues:</p><ul><li><a href="https://github.com/aimen08/noty/issues/61">#61</a> [Feature] Syntax highlighting for fenced code blocks &mdash; requested by @h3x4d3cim4l</li><li><a href="https://github.com/aimen08/noty/issues/62">#62</a> Better indentation for wrapped list items &mdash; requested by @jasondm007</li><li><a href="https://github.com/aimen08/noty/issues/63">#63</a> Feature Request: Rich Text Formatting like macOS Stickies &mdash; requested by @PZXforXcode</li></ul>]]></description>
+      <enclosure url="https://github.com/aimen08/noty/releases/download/v1.10.3/Noty.dmg" type="application/octet-stream" sparkle:edSignature="e3lpVhOH9OXnfMqc+2uhCbE2MuxzCMTjkx8HMZYkuvcmZUkXwRGyODFUDzAzdrJpjfjhRt98DwMPRuRV/8tlAQ==" length="2600866" />
     </item>
   </channel>
 </rss>
